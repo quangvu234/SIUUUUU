@@ -10,7 +10,7 @@ PAGES = {
         "Mở bài để đọc nội dung, bằng chứng và chữ trong ảnh.",
         "Chọn kết quả duyệt, thêm ghi chú nếu cần và lưu.")),
     "tools": ("Chức năng phân tích", "Chọn chức năng theo công việc bạn đang cần thực hiện.", ()),
-    "check": ("Kiểm tra một nội dung", "Thử đánh giá một đoạn nội dung trước khi đưa vào dữ liệu nghiên cứu.", (
+    "check": ("Kiểm tra một nội dung", "Thử chấm điểm dấu hiệu theo bộ luật từ khóa.", (
         "Dán nội dung bài viết cần kiểm tra.",
         "Bấm Đánh giá để xem điểm và dấu hiệu được phát hiện.",
         "Đối chiếu đoạn bằng chứng được đánh dấu. Kết quả thử này không được lưu.")),
@@ -18,10 +18,6 @@ PAGES = {
         "Chọn số bài tối thiểu và tìm tên tác giả hoặc nơi đăng.",
         "So sánh số bài gắn cờ và kết quả đã duyệt trong hai bảng.",
         "Chọn một dòng để chuyển đến danh sách bài liên quan.")),
-    "similar": ("Tìm bài tương tự", "Gom các bài có nội dung giống nhau để kiểm tra cùng một lượt.", (
-        "Chọn mức tương đồng. Mức cao giữ các bài giống nhau chặt chẽ hơn.",
-        "Xem các nhóm bài cùng cụm từ hoặc thông tin liên hệ.",
-        "Chọn một bài trong nhóm để mở bằng chứng.")),
     "entities": ("Tra cứu thông tin liên hệ", "Tìm các bài có cùng số điện thoại, liên kết hoặc tài khoản đã trích xuất.", (
         "Chọn loại thông tin như số điện thoại hoặc tên miền.",
         "Nhập giá trị cần tìm. Để trống để xem các giá trị đã trích xuất.",
@@ -46,24 +42,28 @@ PAGES = {
         "Tìm quy tắc bằng tên hoặc mã để đọc điều kiện phát hiện.",
         "Thay đổi trọng số hoặc bật, tắt quy tắc cần điều chỉnh.",
         "Hệ thống chấm lại dữ liệu sau thay đổi. Mở Duyệt bài để đối chiếu kết quả.")),
-    "settings": ("Ngưỡng và đánh giá", "Điều chỉnh cách chia mức rủi ro và đối chiếu kết quả với các nhãn đã gán.", (
+    "settings": ("Ngưỡng chấm điểm", "Điều chỉnh ngưỡng rủi ro và tham số của bộ luật từ khóa.", (
         "Chọn ngưỡng Trung bình, Cao và các tham số phân tích.",
         "Lưu để chấm lại các bài đã thu thập.",
-        "Xem phần Đánh giá theo nhãn khi đã có cả mẫu lừa đảo và mẫu bình thường.")),
+        "Mở Duyệt bài để đối chiếu bằng chứng; dùng Groq khi cần phân tích ngữ cảnh thêm.")),
     "runs": ("Nhật ký thu thập", "Xem cấu hình, kết quả và lỗi của các lượt thu thập đã lưu.", (
         "Tìm lượt cần kiểm tra trong bảng.",
         "Bấm Chi tiết để xem cấu hình và các lỗi ghi nhận.",
         "Dùng thông tin lỗi để kiểm tra lại nguồn hoặc giới hạn thu thập.")),
 }
+PAGES["groq"] = ("Phân tích AI (Groq)", "Dùng API key của bạn để nhận đề xuất và bằng chứng trước khi duyệt bài.", (
+    "Nhập API key, chọn model và lưu cấu hình. Kiểm tra kết nối chỉ đọc danh sách model.",
+    "Chọn bài đã thu thập hoặc dán nội dung; xem trước văn bản sẽ gửi tới Groq.",
+    "Bấm Phân tích bằng Groq, đối chiếu bằng chứng rồi mở bài để tự duyệt nhãn."))
 GROUPS = (
     ("Kiểm tra và đối chiếu", "Làm việc với nội dung và các dấu hiệu đã phát hiện.",
-     ("check", "actors", "similar", "entities")),
+     ("check", "groq", "actors", "entities")),
     ("Chuẩn bị dữ liệu", "Quản lý đầu vào để thu thập hoặc nhập thêm dữ liệu.",
      ("keywords", "expansion", "sources", "import")),
     ("Cấu hình và theo dõi", "Điều chỉnh thuật toán và kiểm tra các lượt chạy.",
      ("rules", "settings", "runs")),
 )
-ICONS = {"check": "shield", "actors": "layers", "similar": "document", "entities": "search",
+ICONS = {"check": "shield", "groq": "shield", "actors": "layers", "entities": "search",
          "keywords": "filter", "expansion": "search", "sources": "external", "import": "upload",
          "rules": "shield", "settings": "filter", "runs": "clock"}
 

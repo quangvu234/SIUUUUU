@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from fb_scraper.analysis import pipeline
 from fb_scraper.storage import database as storage
+from fb_scraper.storage.schema import SCHEMA_VERSION
 from tests.persistence_fixtures import PersistenceFixture
 
 V6_RISK = """CREATE TABLE risk_assessments (
@@ -45,7 +46,7 @@ class ResearchMigrationTests(PersistenceFixture, unittest.TestCase):
         self.assertEqual(db.execute("SELECT review_status FROM current_risk_assessments").fetchone()[0], "CONFIRMED_SCAM")
         self.assertTrue(json.loads(db.execute("SELECT config_snapshot FROM risk_assessments").fetchone()[0])["legacy"])
         self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
-        self.assertTrue(list(self.data.glob("posts.before-v7-*.db")))
+        self.assertTrue(list(self.data.glob(f"posts.before-v{SCHEMA_VERSION}-*.db")))
 
     def test_failed_migration_rolls_back_original_assessment_table(self):
         self.legacy()

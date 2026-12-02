@@ -1,7 +1,7 @@
 # Hệ thống trinh sát & phát hiện dấu hiệu lừa đảo tuyển dụng, đầu tư
 
 Đề tài: *Xây dựng hệ thống trinh sát và phát hiện dấu hiệu lừa đảo tuyển dụng, đầu tư tài chính trên
-mạng xã hội Facebook bằng phương pháp Rule-based kết hợp phân tích dữ liệu.*
+mạng xã hội Facebook bằng bộ luật từ khóa kết hợp AI Groq.*
 
 Thiết kế database hiện tại: [schema v7](SCHEMA_V7.md), có lịch sử đánh giá và nhãn độc lập.
 
@@ -21,9 +21,8 @@ analysis/importer (CSV/JSON/DB)   │                          URL/SĐT/Zalo, th
                                   │                          phủ định, câu/bài cảnh báo
                                   ├─ scoring.py             Điểm 0–100, chống cộng trùng, giải thích
                                   ├─ pipeline.py            Chạy tăng dần → post_analysis, risk_assessments
-                                  ├─ similarity.py          TF-IDF + cosine + gom cụm
                                   ├─ expansion.py           Đề xuất từ khóa mới (cần người dùng duyệt)
-                                  ├─ evaluation.py          Precision/Recall/F1 theo ngưỡng → hiệu chỉnh
+                                  ├─ groq/                  Phân tích AI theo yêu cầu, kiểm tra bằng chứng, cache
                                   └─ analytics.py           Thống kê tổng quan, rule, thời gian, nội dung lặp
 Giao diện: http://127.0.0.1:8765/analysis      CLI: python main.py analyze …   |   python main.py monitor
 ```
@@ -54,7 +53,7 @@ Dữ liệu gốc (`posts.content`, `media.ocr_text`, `comments`) **không bị 
 - `folded_text`: chữ thường, bỏ dấu, mở rộng viết tắt (CTV → cộng tác viên, ko/k → không, ck → chuyển khoản),
   gộp chữ bị tách để né bộ lọc (`N.Ạ.P T.I.Ề.N` → `nap tien`).
 - `features`: URL, tên miền, SĐT, kênh liên hệ (Zalo/Telegram/inbox), thu nhập quy về đ/ngày, % lợi nhuận quy về %/tháng.
-- `text_hash` / `duplicate_of`: phát hiện bài trùng nội dung tuyệt đối. Bài gần giống được xử lý ở phần TF-IDF.
+- `text_hash` / `duplicate_of`: phát hiện bài trùng nội dung tuyệt đối.
 - `comment_context` lưu thống kê bình luận nhắc tới lừa đảo, "đã rút được tiền" và lời mời inbox làm ngữ cảnh.
   Nội dung và OCR của bình luận được đưa vào chấm điểm khi URL tài khoản khớp tác giả bài,
   với hệ số `author_comment_factor` mặc định 0,7. Tên hiển thị trùng nhau chưa đủ để xác nhận tác giả.
@@ -147,17 +146,23 @@ Các giá trị này là điểm của quy tắc đã cấu hình; chất lượ
 - Điểm là **mức ưu tiên kiểm tra thủ công, không phải xác suất** bài viết là lừa đảo. Phần giải thích của mỗi bài đều ghi rõ điều này.
 - Kết quả lịch sử lưu ở `risk_assessments`; API/view `current_risk_assessments` trả thêm trạng thái duyệt từ `labels`, ví dụ:
   `{"post_id": …, "category": "JOB_SCAM_INDICATORS", "risk_score": 75, "risk_level": "HIGH", "matched_rules": ["J04","J06","X01"], "review_status": "PENDING"}`.
-- **Hiệu chỉnh ngưỡng** dùng kết quả duyệt (`CONFIRMED_SCAM` / `FALSE_POSITIVE`) hoặc dataset có cột `label`. Chạy
-  `analyze evaluate` (hoặc mở tab *Rule & ngưỡng*). Hệ thống tính precision/recall/F1/FPR theo từng ngưỡng và gợi ý
-  ngưỡng mới (`--apply` để lưu).
+- **Ngưỡng chấm điểm** được người dùng điều chỉnh thủ công ở trang Ngưỡng chấm điểm
+  hoặc `analyze settings risk_thresholds=25,60`. Thay đổi cấu hình sẽ chấm lại các bài.
 
-## 6. Nội dung tương tự
+## 6. Phân tích AI Groq
 
-TF-IDF thuần Python: âm tiết đã bỏ dấu, unigram + bigram, tf dạng sublinear, idf có làm trơn, chuẩn hóa L2.
-Tính cosine qua chỉ mục ngược, sau đó gom cụm bằng union-find theo ngưỡng (mặc định 0,5). Ví dụ
-"Tuyển CTV online, làm nhiệm vụ nhận hoa hồng" và "Tuyển cộng tác viên làm online, hoàn thành nhiệm vụ để nhận
-hoa hồng" có cosine ≈ 0,71. Mỗi cụm báo cáo số bài, cosine, cụm từ đặc trưng, tên miền/SĐT dùng chung.
-**Hệ thống không kết luận cùng người đăng/tổ chức.**
+Mở `/analysis/groq`, lưu API key cục bộ và chủ động chọn bài hoặc dán văn bản.
+Backend gửi nội dung bài, chữ OCR đã có và tùy chọn bình luận khớp định danh tác giả.
+Thông tin liên hệ được che theo cấu hình; có màn hình xem trước và giới hạn độ dài.
+
+AI đề xuất mục đích bài, scam/legit/uncertain, lý do, bằng chứng và thông tin cần bổ sung.
+Backend kiểm tra JSON và trích dẫn theo đúng nguồn. Chuẩn hóa Unicode/khoảng trắng chỉ
+xử lý khác định dạng; không chấp nhận thay từ, số tiền hoặc bịa bằng chứng.
+
+Kết quả hợp lệ lưu riêng trong `groq_assessments`, có model, prompt, cấu hình và token usage.
+Cache tránh gọi lại cùng đầu vào/cấu hình. Không tự gọi AI khi thu thập hoặc mở trang,
+không tự sửa điểm luật hoặc quyết định duyệt. Văn bản dán thử chỉ cache tạm trong RAM.
+Người duyệt đối chiếu kết quả luật và AI trước khi lưu quyết định cùng ghi chú.
 
 ## 7. Phân tích dữ liệu
 
@@ -165,7 +170,7 @@ Tab *Tổng quan* và lệnh `analyze report --json report.json` cung cấp:
 - tổng số bài, bình luận, bài có OCR, bài gắn cờ (mức Trung bình/Cao), phân bố mức, phương pháp thu thập;
 - rule kích hoạt nhiều nhất (tách riêng tuyển dụng và đầu tư), phân loại bài, cụm từ lặp lại trong bài đáng ngờ;
 - số bài theo ngày (ưu tiên ngày đăng), số bài gắn cờ theo ngày và theo nhóm dấu hiệu;
-- cụm nội dung tương tự, liên kết/tên miền/SĐT dùng lại ở nhiều bài.
+- liên kết/tên miền/SĐT dùng lại ở nhiều bài.
 
 Mọi kết quả đều kèm câu: *số liệu chỉ mô tả tập dữ liệu đã thu thập, không đại diện cho xu hướng toàn bộ Facebook.*
 
@@ -178,12 +183,10 @@ python main.py analyze run [--force]
 python main.py analyze list --level HIGH
 python main.py analyze show 12
 python main.py analyze review 12 CONFIRMED_SCAM --note "đã xác minh"
-python main.py analyze evaluate [--apply]
-python main.py analyze similar --threshold 0.4
 python main.py analyze keywords --add "kích hoạt nhiệm vụ" --category JOB
 python main.py analyze expand ; python main.py analyze suggestions --accept 3
 python main.py analyze rules --disable C02 --weight J04=30
-python main.py analyze settings risk_thresholds=25,60 similarity_threshold=0.5
+python main.py analyze settings risk_thresholds=25,60
 python main.py monitor --interval-hours 24
 ```
 
@@ -253,7 +256,7 @@ cần đối chiếu cả bài được giữ và bài bị loại với nhãn g
 
 `ScamGate` quyết định giữ bài dựa trên chính bộ quy tắc đang được đánh giá. Bật bộ lọc có thể
 loại nhiều bài bình thường (mẫu âm), đồng thời loại cả bài lừa đảo có cách diễn đạt mới chưa khớp
-quy tắc. Kết quả Precision/Recall/F1 trên phần dữ liệu còn lại chỉ mô tả tập đã qua lọc.
+quy tắc. Khi cần tìm thêm biến thể mới, hãy thu thập một phần dữ liệu không bật bộ lọc để kiểm tra thủ công.
 Những bài bị bỏ sót trước khi lưu cũng cần được tính đến khi đánh giá toàn bộ hệ thống.
 
 - Khi thu dữ liệu đánh giá, bỏ cờ `--scam-filter` trong lệnh `posts` hoặc `entity`.

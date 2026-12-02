@@ -79,7 +79,7 @@ def save_search_result(db, result):
 
 # Các bảng được xuất thành data/<bảng>.jsonl bởi export_jsonl().
 EXPORTED_TABLES = ("posts", "sources", "comments", "media", "post_versions", "search_hits", "risk_assessments",
-                   "crawl_runs", "post_hits", "crawl_observations", "labels", "entities")
+                   "crawl_runs", "post_hits", "crawl_observations", "labels", "entities", "groq_assessments")
 
 
 def count_rows(db, table):
@@ -107,6 +107,8 @@ def export_jsonl(db):
     for table in ("crawl_runs", "post_hits", "crawl_observations", "labels", "entities"):
         json_fields = ("config", "error_details") if table == "crawl_runs" else ()
         statuses.append(export_rows(db, DATA / (table + ".jsonl"), f"SELECT * FROM {table} ORDER BY id", json_fields))
+    statuses.append(export_rows(db, DATA / "groq_assessments.jsonl", "SELECT * FROM groq_assessments ORDER BY id",
+                                ("result", "usage", "config_snapshot", "input_snapshot")))
     return all(statuses)
 
 

@@ -6,7 +6,6 @@ KHÔNG đại diện cho xu hướng của toàn bộ Facebook. Nhãn "gắn c�
 from collections import Counter, defaultdict
 import json
 
-from fb_scraper.analysis import similarity
 from fb_scraper.analysis.expansion import build_lexicon, candidates
 from fb_scraper.analysis.scoring import CATEGORY_LABELS
 
@@ -122,28 +121,6 @@ def reused_artifacts(db, min_posts=2):
     return reused(db, min_posts)
 
 
-def similar_content(db, threshold, flagged_only=False):
-    query = "SELECT a.post_id, a.folded_text, a.features FROM post_analysis a"
-    if flagged_only:
-        query += " JOIN current_risk_assessments r ON r.post_id=a.post_id WHERE r.risk_level IN ('MEDIUM','HIGH')"
-    documents, features = {}, {}
-    for post_id, folded, data in db.execute(query):
-        documents[post_id] = folded
-        features[post_id] = json.loads(data)
-    result = similarity.analyze(documents, features, threshold)
-    previews = dict(db.execute("SELECT id, substr(coalesce(content,''),1,160) FROM posts").fetchall())
-    levels = dict(db.execute("SELECT post_id, risk_level FROM current_risk_assessments").fetchall())
-    for cluster in result["clusters"]:
-        cluster["posts"] = [{"post_id": post_id, "preview": previews.get(post_id, ""),
-                             "risk_level": levels.get(post_id)} for post_id in cluster["post_ids"]]
-        cluster["flagged"] = sum(1 for post_id in cluster["post_ids"] if levels.get(post_id) in FLAGGED)
-    result["pairs"] = result["pairs"][:100]
-    result["note"] = ("Cụm chỉ thể hiện nội dung giống nhau; không đủ để kết luận các bài thuộc cùng "
-                      "một người/tổ chức nếu không có bằng chứng độc lập.")
-    return result
-
-
 def report(db, rules, settings):
     return {"disclaimer": DISCLAIMER, "overview": overview(db), "signals": signals(db, rules),
-            "phrases": frequent_phrases(db), "timeline": timeline(db), "reused": reused_artifacts(db),
-            "similarity": similar_content(db, settings["similarity_threshold"])}
+            "phrases": frequent_phrases(db), "timeline": timeline(db), "reused": reused_artifacts(db)}

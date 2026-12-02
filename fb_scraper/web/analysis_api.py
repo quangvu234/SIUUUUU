@@ -9,11 +9,11 @@ from pathlib import Path
 import re
 import sqlite3
 
-from fb_scraper.analysis import actors, analytics, evaluation, expansion, importer, monitor, pipeline, store
+from fb_scraper.analysis import actors, analytics, expansion, importer, monitor, pipeline, store
 from fb_scraper.analysis.scoring import CATEGORY_LABELS
 from fb_scraper.storage import database as storage
 from fb_scraper.web import data
-from fb_scraper.web import research_api
+from fb_scraper.web import research_api, groq_api
 from fb_scraper.web.dashboard_scope import Scope
 
 POST_COLUMNS = ("r.post_id, p.post_key, p.url, p.author, s.source_label, s.source_type, p.posted_at, p.collected_at, "
@@ -120,6 +120,8 @@ def export_csv(db, params=None):
 
 def handle_get(path, params):
     """Trả về (payload, status) hoặc (bytes, content_type) cho /api/analysis/export."""
+    if path.startswith(groq_api.PREFIX):
+        return groq_api.handle_get(path, params)
     with data.database() as db:
         if db is None or not db.execute("SELECT 1 FROM sqlite_master WHERE name='current_risk_assessments'").fetchone():
             return {"error": "Chưa có dữ liệu phân tích. Hãy bấm Phân tích lại."}, 404
@@ -140,11 +142,6 @@ def handle_get(path, params):
             identity = path.rsplit("/", 1)[-1]
             record = post_detail(db, int(identity)) if identity.isdigit() else None
             return (record, 200) if record else ({"error": "Không tìm thấy bài đã phân tích."}, 404)
-        if path == "/api/analysis/similar":
-            threshold = float(_first(params, "threshold", str(settings["similarity_threshold"])))
-            if not 0 < threshold <= 1:
-                raise ValueError("Ngưỡng tương đồng phải trong (0, 1].")
-            return analytics.similar_content(db, threshold, _first(params, "flagged") == "1"), 200
         if path == "/api/analysis/rules":
             return {"rules": rules, "settings": settings}, 200
         if path == "/api/analysis/keywords":
@@ -152,8 +149,6 @@ def handle_get(path, params):
                     "performance": analytics.keyword_performance(db)}, 200
         if path == "/api/analysis/sources":
             return {"sources": monitor.list_sources(db)}, 200
-        if path == "/api/analysis/evaluate":
-            return evaluation.evaluate(db, settings), 200
         if path == "/api/analysis/imports":
             return {"batches": _rows(db, "SELECT * FROM import_batches ORDER BY id DESC LIMIT 20")}, 200
         if path == "/api/analysis/actors":
@@ -183,6 +178,10 @@ def _save_upload(payload):
 
 
 def handle_post(path, payload, manager):
+    if "data_split" in payload:
+        return {"error": "Đã bỏ chức năng chia tập. Hãy tải lại trang để dùng biểu mẫu duyệt mới."}, 400
+    if path.startswith(groq_api.PREFIX):
+        return groq_api.handle_post(path, payload)
     if path == "/api/analysis/collect":
         with writable() as db:
             plan = (monitor.keyword_plan(db, payload.get("category") or None) if payload.get("target") == "keywords"
@@ -206,8 +205,7 @@ def handle_post(path, payload, manager):
             return {**result, "category_label": CATEGORY_LABELS.get(result["category"], result["category"])}, 200
         if path == "/api/analysis/review":
             pipeline.set_review(db, int(payload["post_id"]), payload["status"], (payload.get("note") or "")[:1000] or None,
-                labeler=payload.get("labeler", "local"), guideline_ver=payload.get("guideline_ver", "1"),
-                data_split=payload.get("data_split") or None)
+                labeler=payload.get("labeler", "local"))
             return {"ok": True}, 200
         if path == "/api/analysis/labels":
             return {"id": research_api.post(db, payload)}, 200

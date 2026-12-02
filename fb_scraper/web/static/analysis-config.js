@@ -1,30 +1,14 @@
 // Khởi tạo biểu mẫu cho từng trang cấu hình và chuẩn bị dữ liệu.
 import {$, api, el, fmt, toast} from './shell.js';
-import {badge, day, empty, guard, openPost} from './analysis-review.js';
+import {day, empty, guard} from './analysis-review.js';
 import {renderKeywords,initKeywordList,showKeyword} from './analysis-keywords.js';
 
 const RULE_CATEGORIES = {JOB: 'Tuyển dụng', INVESTMENT: 'Đầu tư', COMMON: 'Chung', COMBO: 'Kết hợp'};
 const KW_GROUPS = {JOB: 'Tuyển dụng', INVESTMENT: 'Đầu tư', OTHER: 'Khác'};
 const SOURCE_TYPES = {profile: 'Cá nhân', page: 'Trang', group: 'Nhóm', dataset: 'Dataset', keyword: 'Từ khóa'};
 const STATUS = {ok: 'Ổn định', error: 'Lỗi', pending: 'Đang chờ'};
-const SETTING_KEYS = ['warning_context_factor', 'author_comment_factor', 'income_per_day_threshold', 'return_per_month_threshold', 'similarity_threshold'];
+const SETTING_KEYS = ['warning_context_factor', 'author_comment_factor', 'income_per_day_threshold', 'return_per_month_threshold'];
 let refreshAll = () => {}, rules = [];
-
-// ---------- Nội dung tương tự ----------
-export async function loadSimilar() {
-  const threshold = Number($('sim-threshold').value).toFixed(2); $('sim-value').textContent = threshold;
-  const data = await api(`/api/analysis/similar?threshold=${threshold}&flagged=${$('sim-flagged').checked ? 1 : 0}`);
-  $('sim-note').textContent = `${fmt(data.clusters.length)} cụm từ ${fmt(data.documents)} bài. ${data.note}`;
-  $('clusters').replaceChildren(...(data.clusters.length ? data.clusters.map(c => {
-    const card = el('article', 'panel cluster'); const title = el('h3', '', `Cụm ${c.cluster_id}`);
-    title.append(el('span', 'tag', `${c.size} bài`), el('span', 'tag', `${c.flagged} gắn cờ`), el('span', 'tag', `tương đồng tối đa ${c.max_similarity}`));
-    const chips = el('div', 'chips'); chips.append(...c.top_terms.map(t => el('span', 'chip', t)));
-    card.append(title, chips);
-    if (c.shared_domains.length || c.shared_phones.length) card.append(el('p', 'muted', `Dùng chung: ${[...c.shared_domains, ...c.shared_phones].join(', ')}`));
-    for (const post of c.posts) { const row = el('button', 'cluster-post'); row.type = 'button'; row.append(badge(post.risk_level), el('span', 'preview', `#${post.post_id} ${post.preview}`)); row.addEventListener('click', guard(() => openPost(post.post_id))); card.append(row); }
-    return card;
-  }) : [empty('Không có cụm nào ở ngưỡng này. Thử giảm ngưỡng.')]));
-}
 
 // ---------- Rule & ngưỡng ----------
 export function fillSettings(s) {
@@ -33,9 +17,6 @@ export function fillSettings(s) {
     form.medium.value = s.risk_thresholds.medium; form.high.value = s.risk_thresholds.high;
     for (const key of SETTING_KEYS) form[key].value = s[key];
     form.dispatchEvent(new Event('input'));
-  }
-  if ($('sim-threshold')) {
-    $('sim-threshold').value = s.similarity_threshold; $('sim-value').textContent = Number(s.similarity_threshold).toFixed(2);
   }
 }
 function renderRules() {
@@ -55,24 +36,6 @@ function renderRules() {
 }
 export async function loadRules() {
   const data = await api('/api/analysis/rules'); fillSettings(data.settings); rules = data.rules; if ($('rules-table')) renderRules();
-  if (!$('evaluation')) return;
-  const ev = await api('/api/analysis/evaluate'); const box = $('evaluation'); box.replaceChildren();
-  box.append(el('p', '', `${fmt(ev.samples)} mẫu có nhãn — lừa đảo ${fmt(ev.positives)}, bình thường ${fmt(ev.negatives)} (từ duyệt ${fmt(ev.sources.review)}, từ dataset ${fmt(ev.sources.dataset)}).`));
-  if (ev.note) box.append(el('p', 'muted', ev.note));
-  if (ev.sampling_note) box.append(el('p','muted',ev.sampling_note));
-  if (!ev.curve.length) {
-    const notice=el('div','evaluation-notice');
-    notice.append(el('h3','',ev.sampling?.filtered_only ? 'Cần dữ liệu thu không lọc' : 'Chưa đủ dữ liệu đánh giá'),el('p','', 'Thu thập và gán nhãn cả bài bình thường lẫn bài có dấu hiệu lừa đảo trước khi đối chiếu thuật toán.'));
-    const link=el('a','secondary-button','Mở trang duyệt bài');link.href='/analysis/review';notice.append(link);box.append(notice);return;
-  }
-  const current = [ev.current.medium, ev.current.high];
-  const table = el('table', 'compact'); const head = el('tr'); ['Ngưỡng', 'Precision', 'Recall', 'F1', 'FPR'].forEach((h, i) => head.append(el('th', i ? 'num' : '', h))); table.append(el('thead')); table.tHead.append(head);
-  const body = el('tbody');
-  ev.curve.filter(row => row.threshold % 10 === 0 || current.includes(row.threshold)).forEach(row => { const tr = el('tr', current.includes(row.threshold) ? 'current' : ''); [row.threshold, row.precision, row.recall, row.f1, row.fpr].forEach((v, i) => tr.append(el('td', i ? 'num' : '', v))); body.append(tr); });
-  table.append(body);
-  const apply = el('button', 'secondary-button', `Áp dụng ngưỡng gợi ý ${ev.suggested.medium} / ${ev.suggested.high}`); apply.type = 'button';
-  apply.addEventListener('click', guard(async () => { await api('/api/analysis/settings', {key: 'risk_thresholds', value: ev.suggested}); toast('Đã áp dụng ngưỡng và chấm lại.'); refreshAll(); }));
-  const wrap = el('div', 'table-wrap'); wrap.append(table); box.append(wrap, apply);
 }
 
 // ---------- Từ khóa, đề xuất, nguồn ----------
@@ -113,9 +76,6 @@ function collectOptions(f) { return {max_posts: Number(f.max_posts.value), max_c
 export function initConfig(onRefresh) {
   refreshAll = onRefresh;
   initKeywordList();
-  $('sim-threshold')?.addEventListener('change', guard(loadSimilar));
-  $('sim-threshold')?.addEventListener('input', () => { $('sim-value').textContent = Number($('sim-threshold').value).toFixed(2); });
-  $('sim-flagged')?.addEventListener('change', guard(loadSimilar));
   $('rule-filter')?.addEventListener('input', renderRules);
   $('settings-form')?.addEventListener('submit', guard(async event => {
     event.preventDefault(); const form = event.target;

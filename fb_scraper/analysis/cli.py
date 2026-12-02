@@ -1,23 +1,21 @@
 """Lệnh phân tích: python main.py analyze <lệnh con> [tùy chọn]. Không mở trình duyệt.
 
   run [--force]                      tiền xử lý + chấm điểm (tăng dần; --force chấm lại tất cả)
-  report [--json FILE]               thống kê tổng quan, rule, thời gian, nội dung tương tự
+  report [--json FILE]               thống kê tổng quan, rule, thời gian, thực thể dùng chung
   list [--level HIGH] [--limit 20]   bài theo điểm rủi ro, kèm giải thích
   show POST                          chi tiết một bài: rule, bằng chứng, đặc trưng, ngữ cảnh bình luận
   review POST STATUS [--note ...]    ghi kết quả duyệt: CONFIRMED_SCAM | FALSE_POSITIVE | NEEDS_INFO | PENDING
-  similar [--threshold 0.5] [--flagged]
   rules [--enable ID] [--disable ID] [--weight ID=SỐ] [--import FILE.json]
   keywords [--add TEXT --category JOB] [--remove ID|TEXT] [--disable ID] [--enable ID]
   expand [--level MEDIUM] [--text "..."] | suggestions [--accept ID] [--reject ID]
   import FILE [--format csv|json|jsonl|sqlite] [--table posts] [--dataset TÊN]
-  evaluate [--apply]                 precision/recall theo ngưỡng từ nhãn duyệt/dataset; --apply lưu ngưỡng gợi ý
-  settings [KEY=VALUE ...]           xem/đổi cấu hình (risk_thresholds=25,60; similarity_threshold=0.5 ...)
+  settings [KEY=VALUE ...]           xem/đổi cấu hình (risk_thresholds=25,60 ...)
 """
 import argparse
 import json
 from pathlib import Path
 
-from fb_scraper.analysis import analytics, evaluation, expansion, importer, pipeline, store
+from fb_scraper.analysis import analytics, expansion, importer, pipeline, store
 from fb_scraper.analysis import research_cli
 from fb_scraper.analysis.scoring import CATEGORY_LABELS, LEVEL_LABELS
 from fb_scraper.storage import database as storage
@@ -140,9 +138,6 @@ def build_parser():
     item.add_argument("post")
     item.add_argument("status", choices=("CONFIRMED_SCAM", "FALSE_POSITIVE", "NEEDS_INFO", "PENDING"))
     item.add_argument("--note")
-    item = sub.add_parser("similar")
-    item.add_argument("--threshold", type=float)
-    item.add_argument("--flagged", action="store_true")
     item = sub.add_parser("rules")
     item.add_argument("--enable", action="append")
     item.add_argument("--disable", action="append")
@@ -167,7 +162,6 @@ def build_parser():
     item.add_argument("--format", choices=("csv", "json", "jsonl", "sqlite", "db"))
     item.add_argument("--table")
     item.add_argument("--dataset")
-    sub.add_parser("evaluate").add_argument("--apply", action="store_true")
     sub.add_parser("settings").add_argument("values", nargs="*", metavar="KEY=VALUE")
     return parser
 
@@ -184,9 +178,7 @@ def dispatch(db, args):
             Path(args.json_file).write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
             print(f"Đã ghi {args.json_file}")
         _print({key: result[key] for key in ("disclaimer", "overview")} |
-               {"top_rules": result["signals"]["rules"][:10], "phrases": result["phrases"][:10],
-                "clusters": [{key: cluster[key] for key in ("cluster_id", "size", "post_ids", "max_similarity",
-                                                            "top_terms")} for cluster in result["similarity"]["clusters"]]})
+               {"top_rules": result["signals"]["rules"][:10], "phrases": result["phrases"][:10]})
     elif args.command == "list":
         cmd_list(db, args)
     elif args.command == "show":
@@ -194,10 +186,6 @@ def dispatch(db, args):
     elif args.command == "review":
         pipeline.set_review(db, _post_id(db, args.post), args.status, args.note)
         print("Đã ghi kết quả duyệt.")
-    elif args.command == "similar":
-        threshold = args.threshold if args.threshold is not None else store.get_settings(db)["similarity_threshold"]
-        result = analytics.similar_content(db, threshold, args.flagged)
-        _print({key: result[key] for key in ("threshold", "documents", "clusters", "note")})
     elif args.command == "rules":
         cmd_rules(db, args)
     elif args.command == "keywords":
@@ -214,13 +202,6 @@ def dispatch(db, args):
         result["analysis"] = pipeline.run_analysis(db)
         storage.export_jsonl(db)
         _print(result)
-    elif args.command == "evaluate":
-        pipeline.run_analysis(db)
-        result = evaluation.evaluate(db, store.get_settings(db))
-        print(evaluation.as_text(result))
-        if args.apply and result["suggested"]:
-            print("Đã lưu ngưỡng:", store.set_setting(db, "risk_thresholds", result["suggested"]))
-            pipeline.run_analysis(db)
     elif args.command == "settings":
         cmd_settings(db, args)
 

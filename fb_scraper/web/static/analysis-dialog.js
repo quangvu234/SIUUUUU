@@ -1,5 +1,6 @@
 import {api, el, fmt} from './shell.js';
 import {date} from './workspace.js';
+import {groqPostPanel} from './groq-result.js';
 
 function disclosure(title, content) {
   const details=el('details','analysis-disclosure');
@@ -40,7 +41,7 @@ function history(p) {
     try {
       const data=await api('/api/analysis/history/'+p.post_id); body.replaceChildren();
       for (const a of data.assessments) body.append(el('p','',date(a.assessed_at)+' · '+a.risk_score+'/100 · '+a.model_version+' · '+a.ruleset_hash));
-      for (const label of data.labels) body.append(el('p','',date(label.labeled_at)+' · '+(label.label || 'Chưa gán nhãn')+' · '+label.labeler+' · Tiêu chí '+label.guideline_ver+' · '+(label.data_split || 'Chưa chia tập')));
+      for (const label of data.labels) body.append(el('p','',date(label.labeled_at)+' · '+(label.label || 'Chưa duyệt')+' · '+label.labeler+(label.note ? ' · '+label.note : '')));
     } catch(error) { body.textContent=error.message; } finally { pending=false; }
   });
   return details;
@@ -65,7 +66,7 @@ export function detailViews(p, renderEvidence) {
   evidence.append(disclosure('Cách tính điểm',el('p','explanation',p.explanation)),facts(p),history(p));
   const content=el('div','content reading-content',p.content || '(Bài viết không có nội dung chữ)');
   const ocr=el('div','content reading-content',p.ocr_text || 'Chưa có chữ OCR trong ảnh đính kèm bài viết này.');
-  const views=[['Bằng chứng',evidence],['Nội dung bài',content],['Chữ trong ảnh',ocr]];
+  const views=[['Bằng chứng',evidence],['Nội dung bài',content],['Chữ trong ảnh',ocr],['Phân tích AI',groqPostPanel(p.post_id)]];
   function activate(index) {
     [...nav.children].forEach((button,i)=>{ button.setAttribute('aria-selected',String(i===index)); button.tabIndex=i===index ? 0 : -1; });
     panel.setAttribute('aria-labelledby',nav.children[index].id);

@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 from pydantic import ValidationError
 
 from fb_scraper.common.logs import get_logger
-from fb_scraper.web import analysis_api, data
+from fb_scraper.web import analysis_api, data, startup
 from fb_scraper.web.dashboard import dashboard
 from fb_scraper.web.analysis_pages import render_page
 from fb_scraper.web.jobs import JobManager
@@ -33,6 +33,9 @@ ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascri
           "/comments.js": ("comments.js", "text/javascript"), "/shell.js": ("shell.js", "text/javascript"), "/styles.css": ("styles.css", "text/css"),
           "/favicon.svg": ("favicon.svg", "image/svg+xml"),
           "/analysis.js": ("analysis.js", "text/javascript"),
+          "/groq.js": ("groq.js", "text/javascript"), "/groq-result.js": ("groq-result.js", "text/javascript"),
+          "/groq-batch.js": ("groq-batch.js", "text/javascript"),
+          "/groq.css": ("groq.css", "text/css"),
           "/analysis-overview.js": ("analysis-overview.js", "text/javascript"),
           "/analysis-navigation.js": ("analysis-navigation.js", "text/javascript"),
           "/analysis.css": ("analysis.css", "text/css"),
@@ -50,6 +53,13 @@ UPLOAD_LIMIT = 28 * 1024 * 1024
 
 class AppServer(ThreadingHTTPServer):
     daemon_threads = True
+
+    def server_bind(self):
+        # Windows SO_REUSEADDR có thể cho hai server cùng nhận cổng, gây chạy lặp hàng đợi.
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.allow_reuse_address = False
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
 
     def __init__(self, address, manager=None):
         super().__init__(address, Handler)
@@ -108,6 +118,8 @@ class Handler(BaseHTTPRequestHandler):
             if path in ASSETS:
                 filename, mime = ASSETS[path]
                 return self.respond((STATIC / filename).read_bytes(), content_type=mime)
+            if path == "/api/health":
+                return self.respond(startup.identity())
             if path == "/api/dashboard":
                 return self.respond(dashboard(parse_qs(parsed.query)))
             if path.startswith("/api/media/"):
@@ -234,10 +246,22 @@ def run_cli(argv=None):
     args = parser.parse_args(argv)
     if not 1 <= args.port <= 65535:
         parser.error("Cổng phải nằm trong khoảng 1–65535.")
-    from fb_scraper.storage.database import init_db
-    database = init_db()
+    if startup.reuse_ui(args.port, args.open, open_startup_tabs):
+        return
     try:
-        # Nạp rule/từ khóa mặc định và chấm điểm bài chưa phân tích để trang Phân tích có dữ liệu ngay.
+        server = AppServer(("127.0.0.1", args.port))
+    except OSError as error:
+        if startup.reuse_ui(args.port, args.open, open_startup_tabs):
+            return
+        parser.exit(1, f"Không mở được giao diện tại cổng {args.port}: {error}. Thử --port khác.\n")
+    from fb_scraper.storage.database import init_db
+    try:
+        database = init_db()
+    except Exception:
+        server.manager.close()
+        server.server_close()
+        raise
+    try:
         from fb_scraper.analysis.pipeline import run_analysis
         result = run_analysis(database)
         if result["analyzed"]:
@@ -246,10 +270,6 @@ def run_cli(argv=None):
         log.warning("Chưa phân tích được dữ liệu khi khởi động", exc_info=True)
     finally:
         database.close()
-    try:
-        server = AppServer(("127.0.0.1", args.port))
-    except OSError as error:
-        parser.exit(1, f"Không mở được giao diện: {error}. Thử --port khác.\n")
     url = f"http://127.0.0.1:{server.server_port}"
     print(f"Giao diện thu thập: {url}\nGiữ terminal này mở. Nhấn Ctrl+C để tắt giao diện.", flush=True)
     if args.open:

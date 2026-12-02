@@ -167,11 +167,6 @@ input[type=range]{accent-color:var(--green)}
 .result pre{white-space:pre-wrap;font-size:12px;margin:8px 0 0;max-height:200px;overflow:auto}
 
 /* Cụm tương tự */
-.clusters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-.cluster{padding:16px 18px;display:flex;flex-direction:column;gap:10px}
-.cluster h3{font-size:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.cluster-post{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;font-size:13px;padding:8px 0;border-top:1px solid var(--line);color:var(--ink-2)}
-.cluster-post:hover{color:var(--ink)}
 
 /* Chi tiết bài */
 .detail{display:flex;flex-direction:column;gap:8px}
@@ -201,7 +196,7 @@ mark{background:#ffe58f;color:#2b2300;border-radius:3px;padding:0 2px}
 .content{white-space:pre-wrap;font-size:13.5px;line-height:1.7;background:var(--surface-2);border-radius:var(--radius-sm);padding:12px 14px;max-height:320px;overflow:auto;overflow-wrap:anywhere}
 
 @media(max-width:1150px){.kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:930px){.grid-2,.clusters{grid-template-columns:1fr}.import-form .settings{grid-template-columns:1fr 1fr}}
+@media(max-width:930px){.grid-2{grid-template-columns:1fr}.import-form .settings{grid-template-columns:1fr 1fr}}
 @media(max-width:700px){
   .kpi-grid{gap:8px}.kpi{padding:12px}.kpi-value{font-size:22px}
   .settings,.import-form .settings{grid-template-columns:1fr}

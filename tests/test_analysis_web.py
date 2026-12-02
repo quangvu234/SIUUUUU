@@ -99,7 +99,7 @@ class AnalysisWebTests(PersistenceFixture, unittest.TestCase):
         self.assertEqual(self.request("/api/analysis/check", {"text": "   "})[0], 400)
         self.assertEqual(self.request("/api/analysis/overview")[1]["overview"]["posts"], 0)  # không lưu bài
 
-    def test_review_rules_settings_similarity_and_keywords(self):
+    def test_review_rules_settings_and_keywords(self):
         self.upload()
         post_id = self.request("/api/analysis/posts?limit=1")[1]["items"][0]["post_id"]
         self.assertEqual(self.request("/api/analysis/review", {"post_id": post_id, "status": "FALSE_POSITIVE"})[0], 200)
@@ -109,17 +109,15 @@ class AnalysisWebTests(PersistenceFixture, unittest.TestCase):
         self.assertFalse(rules["J04"]["enabled"])
         bad = self.request("/api/analysis/settings", {"key": "risk_thresholds", "value": {"medium": 70, "high": 50}})
         self.assertEqual(bad[0], 400)
-        self.assertEqual(self.request("/api/analysis/settings", {"key": "similarity_threshold", "value": 0.4})[0], 200)
-        similar = self.request("/api/analysis/similar?threshold=0.4")[1]
-        self.assertTrue(similar["clusters"])
-        self.assertIn("không đủ để kết luận", similar["note"])
+        self.assertEqual(self.request("/api/analysis/settings", {"key": "similarity_threshold", "value": 0.4})[0], 400)
+        self.assertEqual(self.request("/api/analysis/similar?threshold=0.4")[0], 404)
         status, expanded = self.request("/api/analysis/expand", {"level": "MEDIUM"})
         self.assertEqual(status, 200)
         suggestion = self.request("/api/analysis/keywords")[1]["suggestions"][0]
         self.assertEqual(self.request("/api/analysis/suggestions", {"id": suggestion["id"], "accept": True})[0], 200)
         keywords = [row["keyword"] for row in self.request("/api/analysis/keywords")[1]["keywords"]]
         self.assertIn(suggestion["phrase"], keywords)
-        self.assertEqual(self.request("/api/analysis/evaluate")[0], 200)
+        self.assertEqual(self.request("/api/analysis/evaluate")[0], 404)
 
     def test_collect_uses_existing_job_manager_and_requires_token(self):
         payload = {"target": "keywords", "category": "JOB", "max_posts": 5}

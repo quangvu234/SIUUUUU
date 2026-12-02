@@ -5,14 +5,15 @@ import {guard, initReview, loadPosts, openPost, setFilters} from './analysis-rev
 import {loadOverview, renderTimeline} from './analysis-overview.js';
 import {openReview} from './analysis-navigation.js';
 import {initCheck} from './analysis-check.js';
+import {initGroqPage, loadGroqPage} from './groq.js';
 import {initActors, loadActors} from './analysis-actors.js';
 import {initResearch, loadRuns, loadEntities} from './analysis-provenance.js';
-import {fillSettings, initConfig, loadImports, loadKeywords, loadRules, loadSimilar, loadSources} from './analysis-config.js';
+import {initConfig, loadImports, loadKeywords, loadRules, loadSources} from './analysis-config.js';
 
 const page=document.body.dataset.analysisPage || 'overview';
 const loaders={
   overview:loadOverview, review:loadPosts, tools:async()=>{},
-  check:async()=>{}, actors:loadActors, similar:loadSimilar, entities:loadEntities,
+  check:async()=>{}, groq:loadGroqPage, actors:loadActors, entities:loadEntities,
   keywords:loadKeywords, expansion:loadKeywords, sources:loadSources,
   rules:loadRules, settings:loadRules, import:loadImports, runs:loadRuns
 };
@@ -40,6 +41,7 @@ async function boot() {
   initConfig(()=>guard(refresh)());
   initResearch();
   if (page==='check') initCheck();
+  if (page==='groq') initGroqPage();
   if (page==='actors') initActors(openReview);
   if (page==='review') {
     const params=new URLSearchParams(location.search), values=Object.fromEntries(params);
@@ -53,10 +55,6 @@ async function boot() {
     const data=await api('/api/analysis/overview');
     for (const [key,label] of Object.entries(data.categories)) $('filter-category').append(new Option(label,key));
     if (values.category) $('filter-category').value=values.category;
-  }
-  if (page==='similar') {
-    const data=await api('/api/analysis/rules');
-    fillSettings(data.settings);
   }
   document.querySelectorAll('[data-goto]').forEach(button=>button.addEventListener('click',()=>{
     openReview({level:button.dataset.level,review:button.dataset.review});

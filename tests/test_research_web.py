@@ -46,13 +46,13 @@ class ResearchWebTests(PersistenceFixture, unittest.TestCase):
         self.assertEqual(len(history["assessments"]), 2)
         self.assertTrue(all(item["config_snapshot"]["rules"] for item in history["assessments"]))
         result = self.request("/api/analysis/review", {"post_id": self.post_id, "status": "CONFIRMED_SCAM",
-                              "labeler": "reviewer", "guideline_ver": "2", "data_split": "val"})
+                              "labeler": "reviewer"})
         self.assertEqual(result[0], 200)
-        labels = self.request("/api/analysis/labels?split=val")[1]["labels"]
+        labels = self.request("/api/analysis/labels")[1]["labels"]
         self.assertEqual((labels[0]["label"], labels[0]["labeler"]), ("scam", "reviewer"))
         self.assertEqual(self.request("/api/analysis/labels", {"post_id": self.post_id, "label": "legit", "data_split": "test"})[0], 400)
         detail = self.request(f"/api/analysis/posts/{self.post_id}")[1]
-        self.assertEqual((detail["assessment_count"], detail["label"]["data_split"]), (2, "val"))
+        self.assertEqual((detail["assessment_count"], detail["label"]["labeler"]), (2, "reviewer"))
 
     def test_persisted_runs_and_indexed_entity_api(self):
         state = self.request("/api/state")[1]
@@ -81,7 +81,7 @@ class ResearchWebTests(PersistenceFixture, unittest.TestCase):
             history.click()
             expect(page.locator(".assessment-history")).to_contain_text("/100")
             page.locator(".labeling-advanced > summary").click()
-            expect(page.get_by_label("Người gán nhãn")).to_be_visible()
+            expect(page.get_by_label("Người duyệt")).to_be_visible()
             page.locator("#close-dialog").click()
             page.locator('#analysis-submenu a[href="/analysis/entities"]').click()
             page.locator("#entity-type").select_option("phone")

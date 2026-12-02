@@ -49,6 +49,9 @@ class WorkspaceBrowserTests(unittest.IsolatedAsyncioTestCase):
 
 
 class WorkspaceStartupTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.object(server.startup, "reuse_ui", return_value=False))
+
     def test_server_serves_while_tabs_open_in_background(self):
         instance = Mock(server_port=8765)
         thread = Mock()

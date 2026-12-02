@@ -7,11 +7,11 @@ from datetime import datetime, timezone
 TABLES = ("sources", "posts", "comments", "media", "post_versions", "search_hits",
           "keywords", "keyword_suggestions", "detection_rules", "analysis_settings",
           "post_analysis", "risk_assessments", "import_batches", "crawl_runs", "post_hits",
-          "crawl_observations", "labels", "entities")
+          "crawl_observations", "labels", "entities", "groq_assessments")
 # v4: thêm post_versions, search_hits; đường dẫn media tương đối so với data/.
 # v5: nguồn 'dataset', theo dõi nguồn, bảng từ khóa/rule/tiền xử lý/điểm rủi ro/nhập dữ liệu.
 # v6: keywords.stats — thống kê hiệu quả từng từ khóa (đã thấy/đã lưu/bị bộ lọc loại).
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 EXTRA_COLUMNS = {
     "sources": {"metadata": "TEXT NOT NULL DEFAULT '{}'",
                 "monitor_enabled": "INTEGER NOT NULL DEFAULT 0 CHECK(monitor_enabled IN (0,1))",
@@ -71,6 +71,7 @@ def create_tables(db):
                 db.execute(f'ALTER TABLE "{table}" ADD COLUMN "{name}" {definition}')
     if "id" in columns(db, "risk_assessments"):
         execute_schema(db, "schema_v7.sql")
+    execute_schema(db, "schema_v8.sql")
 
 
 def columns(db, table):

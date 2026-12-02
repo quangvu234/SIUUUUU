@@ -177,7 +177,7 @@ def check_text(db, text):
 
 
 def set_review(db, post_id, status, note=None, **label_options):
-    """Kết quả kiểm tra thủ công; dùng để đánh giá precision/recall và hiệu chỉnh ngưỡng."""
+    """Lưu quyết định và ghi chú của người duyệt, độc lập với điểm luật và AI."""
     if status not in {"PENDING", "CONFIRMED_SCAM", "FALSE_POSITIVE", "NEEDS_INFO"}:
         raise ValueError("Trạng thái duyệt không hợp lệ.")
     if not db.execute("SELECT 1 FROM risk_assessments WHERE post_id=?", (post_id,)).fetchone():

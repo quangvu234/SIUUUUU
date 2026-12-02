@@ -168,7 +168,7 @@ body .source-run-settings .monitor-options {display:flex;flex-wrap:wrap;gap:16px
 .source-run-settings .advanced-options {flex-basis:100%;padding:0}
 .source-run-settings .advanced-options summary {padding-block:10px}
 .mobile-theme-toggle {display:none!important}
-.settings-workspace {display:grid;grid-template-columns:minmax(0,1.25fr) minmax(300px,1fr);gap:24px;align-items:start}
+.settings-workspace {display:grid;grid-template-columns:minmax(0,1fr);max-width:1000px;gap:24px;align-items:start}
 body #settings-form {display:flex;flex-direction:column;gap:24px}
 .settings-section {border:0;padding:0;margin:0;min-width:0}
 .settings-section legend {font-size:1rem;font-weight:500;margin-bottom:8px}
@@ -184,10 +184,6 @@ body #settings-form small {font-size:.875rem;line-height:1.5}
 .risk-range .low {background:var(--low-bg);color:var(--low)}
 .risk-range .medium {background:var(--medium-bg);color:var(--medium)}
 .risk-range .high {background:var(--high-bg);color:var(--high)}
-.evaluation-notice {background:var(--surface-2);border-radius:16px;padding:20px;margin-top:16px;line-height:1.6}
-.evaluation-notice h3 {font-size:1rem;margin-bottom:8px}
-.evaluation-notice p {font-size:.875rem;color:var(--muted)}
-.evaluation-notice a {margin-top:16px}
 .workflow-links {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:24px 0}
 .workflow-links a {display:flex;align-items:center;gap:12px;padding:20px;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink);text-decoration:none;font-size:.9375rem}
 .workflow-links a:hover {background:var(--surface-2)}

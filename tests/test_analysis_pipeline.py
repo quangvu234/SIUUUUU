@@ -1,11 +1,11 @@
-"""Kiểm tra migration v5, nhập dataset, pipeline tăng dần, duyệt, hiệu chỉnh ngưỡng, mở rộng từ khóa."""
+"""Kiểm tra migration v5, nhập dataset, pipeline tăng dần, duyệt, cấu hình luật, mở rộng từ khóa."""
 from contextlib import closing
 import json
 from pathlib import Path
 import sqlite3
 import unittest
 
-from fb_scraper.analysis import analytics, evaluation, expansion, importer, monitor, pipeline, store
+from fb_scraper.analysis import analytics, expansion, importer, monitor, pipeline, store
 from fb_scraper.storage import database as storage
 from fb_scraper.storage.schema import SCHEMA_VERSION
 from tests.persistence_fixtures import PersistenceFixture
@@ -113,13 +113,6 @@ class PipelineTests(PersistenceFixture, unittest.TestCase):
         rules = json.loads(self.db.execute("SELECT matched_rules FROM current_risk_assessments").fetchone()[0])
         self.assertIn("J04", rules)
 
-    def test_evaluation_uses_labels_and_reviews(self):
-        self.imported()
-        result = evaluation.evaluate(self.db, store.get_settings(self.db))
-        self.assertEqual((result["samples"], result["positives"]), (20, 12))
-        current = evaluation.metrics_at(evaluation.labeled_scores(self.db), 25)
-        self.assertGreaterEqual(current["recall"], 0.9)
-        self.assertTrue(result["suggested"]["medium"] < result["suggested"]["high"])
 
     def test_expansion_requires_confirmation(self):
         self.imported()
@@ -160,7 +153,7 @@ class PipelineTests(PersistenceFixture, unittest.TestCase):
         phones = {item["value"] for item in report["reused"]["phones"]}
         self.assertIn("0900000001", phones)
         self.assertTrue(report["timeline"]["days"])
-        self.assertTrue(report["similarity"]["clusters"])
+        self.assertNotIn("similarity", report)
 
     def test_monitor_plan_and_status(self):
         store.ensure_defaults(self.db)

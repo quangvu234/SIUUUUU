@@ -11,11 +11,11 @@ export function riskPill(risk) { return el('span', risk ? `risk-pill risk-${risk
 function analysisMenu(parent, active) {
   const pages = [
     ['/analysis','Tổng quan'], ['/analysis/review','Duyệt bài'],
-    ['/analysis/check','Kiểm tra nội dung'], ['/analysis/actors','Tác giả & nơi đăng'],
-    ['/analysis/similar','Bài viết tương tự'], ['/analysis/entities','Thông tin liên hệ'],
+    ['/analysis/check','Kiểm tra nội dung'], ['/analysis/groq','Phân tích AI (Groq)'], ['/analysis/actors','Tác giả & nơi đăng'],
+    ['/analysis/entities','Thông tin liên hệ'],
     ['/analysis/keywords','Quản lý từ khóa'], ['/analysis/expansion','Đề xuất từ khóa'],
     ['/analysis/sources','Nguồn theo dõi'], ['/analysis/import','Nhập dữ liệu'],
-    ['/analysis/rules','Bộ quy tắc'], ['/analysis/settings','Ngưỡng & đánh giá'],
+    ['/analysis/rules','Bộ quy tắc'], ['/analysis/settings','Ngưỡng chấm điểm'],
     ['/analysis/runs','Nhật ký thu thập'], ['/analysis/tools','Hướng dẫn chức năng']
   ];
   const group=el('div','analysis-nav');
