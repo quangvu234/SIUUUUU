@@ -73,6 +73,7 @@ class ResearchWebTests(PersistenceFixture, unittest.TestCase):
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(f"http://127.0.0.1:{self.server.server_port}/analysis#runs")
             expect(page.locator("#runs-table tbody tr")).to_have_count(1)
+            page.get_by_role('button', name='Phân tích', exact=True).click()
             page.locator('#analysis-submenu a[href="/analysis/review"]').click()
             page.locator("#risk-list .risk-row").click()
             history = page.locator(".analysis-disclosure > summary").filter(has_text="Lịch sử đánh giá (2)")
