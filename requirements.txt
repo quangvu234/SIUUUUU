@@ -1,0 +1,9 @@
+# Thư viện trực tiếp cho collector, giao diện và OCR.
+playwright==1.63.0
+pydantic==2.13.5
+python-dotenv==1.2.2
+easyocr==1.7.2
+opencv-python-headless==5.0.0.93
+numpy==2.5.5
+Pillow==12.3.0
+torch==2.15.0

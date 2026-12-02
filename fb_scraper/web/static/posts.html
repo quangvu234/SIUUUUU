@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bài viết · FB Collector</title><link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('fbc-theme')||'light'}catch{}</script>
+<link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/redesign.css">
+<link rel="stylesheet" href="/material.css">
+<script type="module" src="/posts.js"></script></head>
+<body><aside id="app-sidebar" class="sidebar"></aside><main>
+<header class="page-header"><div><h1>Bài viết</h1><p class="page-sub">Tra cứu và xem chi tiết dữ liệu đã thu thập.</p></div><div class="page-actions"><span data-browser-controls></span><a class="secondary-button" href="/api/export" download="posts.jsonl"><span data-icon="download"></span>Xuất dữ liệu</a></div></header>
+<div id="connection-error" class="alert" role="alert" hidden>Không kết nối được máy chủ. Kiểm tra cửa sổ terminal còn chạy rồi tải lại trang.</div><section class="summary-strip" aria-label="Dữ liệu đã lưu">
+<div><span data-icon="document"></span><strong id="stat-posts">—</strong><span>bài viết</span></div>
+<div><span data-icon="comment"></span><strong id="stat-comments">—</strong><span>bình luận</span></div>
+<div><span data-icon="image"></span><strong id="stat-images">—</strong><span>ảnh</span></div></section><div class="posts-workspace">
+<section class="panel post-list-panel"><header class="section-head"><h2>Danh sách bài viết <span id="result-count" class="count-badge">—</span></h2></header><div class="post-filters"><label class="search-box"><span data-icon="search"></span><input id="search-posts" type="search" placeholder="Tìm nội dung hoặc tác giả…" aria-label="Tìm bài viết"></label>
+<select id="source-filter" aria-label="Lọc nguồn"><option value="">Tất cả nguồn</option></select>
+<select id="level-filter" aria-label="Lọc mức rủi ro"><option value="">Mọi mức rủi ro</option><option value="HIGH">Cao</option><option value="MEDIUM">Trung bình</option><option value="LOW">Thấp</option><option value="UNASSESSED">Chưa phân tích</option></select></div><div class="post-table" role="table" aria-label="Bài viết đã lưu"><div class="post-table-head" role="row"><span role="columnheader">Bài viết</span><span role="columnheader">Nguồn</span><span role="columnheader">Rủi ro</span><span role="columnheader">Bình luận</span></div><div id="post-list" role="rowgroup"></div></div>
+<div id="empty-results" class="empty-state" hidden><span data-icon="document"></span><h3>Chưa có bài viết</h3><p>Thêm nguồn và bắt đầu thu thập để xem kết quả.</p></div>
+<div id="pagination" class="pagination"><span id="page-label"></span><div><button id="previous-page" class="page-button" type="button" aria-label="Trang trước"><span data-icon="chevronLeft"></span></button><span id="page-number" class="current-page">1</span><button id="next-page" class="page-button" type="button" aria-label="Trang sau"><span data-icon="chevronRight"></span></button></div></div></section>
+<aside id="article-pane" class="panel article-pane" aria-label="Chi tiết bài viết"><header class="section-head"><h2 id="detail-title">Chi tiết bài viết</h2><button id="close-pane" class="close-button" type="button" aria-label="Đóng chi tiết">×</button></header><div id="post-detail"><div class="detail-placeholder"><span data-icon="document"></span><h3>Chọn một bài viết</h3><p>Xem nội dung, bình luận và chữ nhận diện từ ảnh tại đây.</p></div></div></aside>
+</div></main><div id="toast" class="toast" role="status" hidden></div></body></html>

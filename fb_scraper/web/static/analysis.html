@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Phát hiện dấu hiệu lừa đảo tuyển dụng, đầu tư trong dữ liệu Facebook đã thu thập.">
+  <title>{{title}} · Phân tích · FB Collector</title>
+  <script>try{const t=localStorage.getItem('fbc-theme');document.documentElement.dataset.theme=t||'light'}catch{}</script>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/analysis.css"><link rel="stylesheet" href="/redesign.css">
+  <script type="module" src="/analysis.js"></script>
+  <link rel="stylesheet" href="/analysis-layout.css">
+  <link rel="stylesheet" href="/material.css">
+</head>
+<body data-analysis-page="{{page_key}}">
+  <aside id="app-sidebar" class="sidebar"></aside>
+  <main class="analysis-module">
+    <nav class="module-breadcrumb" aria-label="Đường dẫn trang">{{breadcrumb}}</nav>
+    <header class="page-header"><div><h1 id="page-title">{{title}}</h1><p class="page-sub" id="analysis-meta">{{description}}</p></div><div class="page-actions">{{actions}}</div></header>
+    <div id="connection-error" class="alert" role="alert" hidden>Không kết nối được máy chủ. Hãy tải lại trang khi máy chủ sẵn sàng.</div>
+    {{guide}}
+    {{content}}
+  </main>
+  <dialog id="post-dialog" aria-labelledby="detail-title"><div class="dialog-heading"><div><span id="detail-kicker" class="dialog-kicker">Chi tiết đánh giá</span><h2 id="detail-title">Bài viết</h2></div><div class="dialog-tools"><button id="detail-prev" class="page-button" type="button" aria-label="Bài trước (←)" title="Bài trước (←)">←</button><button id="detail-next" class="page-button" type="button" aria-label="Bài sau (→)" title="Bài sau (→)">→</button><button id="close-dialog" class="close-button" type="button" aria-label="Đóng">×</button></div></div><div id="post-detail" class="detail"></div></dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body></html>

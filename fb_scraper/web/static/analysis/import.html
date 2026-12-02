@@ -1,0 +1,11 @@
+<section id="tab-import" class="tab-panel">
+      <article class="panel card"><header class="card-head"><div><h2>Nhập dữ liệu từ tệp</h2><p class="card-sub">CSV, JSON, JSONL hoặc SQLite, tối đa 20 MB. Cột được nhận diện tự động (post_id, content, created_time, author, url, label…); bài trùng post_id được cập nhật.</p></div></header>
+        <form id="import-form" class="import-form">
+          <label class="dropzone" id="dropzone"><span data-icon="upload"></span><strong id="file-name">Chọn tệp hoặc kéo thả vào đây</strong><small>.csv · .json · .jsonl · .db · .sqlite</small><input name="file" type="file" accept=".csv,.json,.jsonl,.db,.sqlite,.sqlite3" required></label>
+          <div class="settings"><label>Tên bộ dữ liệu<input name="dataset" maxlength="80" placeholder="Mặc định: tên tệp"></label><label>Định dạng<select name="format"><option value="">Tự nhận diện</option><option value="csv">CSV</option><option value="json">JSON</option><option value="jsonl">JSONL</option><option value="sqlite">SQLite</option></select></label><label>Bảng (SQLite)<input name="table" maxlength="60" placeholder="posts"></label></div>
+          <button class="primary-button" type="submit"><span data-icon="upload"></span>Nhập và phân tích</button>
+        </form>
+        <div id="import-result" class="result" hidden></div>
+      </article>
+      <article class="panel card"><header class="card-head"><h2>Lịch sử nhập</h2></header><div class="table-wrap"><table id="imports-table"><thead><tr><th>Thời gian</th><th>Tệp</th><th>Định dạng</th><th class="num">Tổng</th><th class="num">Thêm</th><th class="num">Cập nhật</th><th class="num">Trùng</th><th class="num">Lỗi</th></tr></thead><tbody></tbody></table></div></article>
+    </section>

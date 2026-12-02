@@ -1,0 +1,20 @@
+<section id="tab-overview" class="tab-panel">
+      <div id="kpis" class="kpi-grid"></div>
+      <nav class="workflow-links" aria-label="Các bước làm việc"><a href="/analysis/keywords"><span data-icon="search"></span><span>Chuẩn bị từ khóa<small>Chọn cách tìm và thu thập bài</small></span></a><a href="/analysis/check"><span data-icon="shield"></span><span>Kiểm tra nội dung<small>Thử chấm điểm một đoạn văn bản</small></span></a><a href="/analysis/review"><span data-icon="document"></span><span>Duyệt bài viết<small>Đối chiếu bằng chứng và lưu kết luận</small></span></a></nav>
+      <div class="analysis-workspace">
+        <article class="panel card queue-card"><header class="card-head"><div><h2>Cần kiểm tra</h2><p class="card-sub">Bài gắn cờ đang chờ duyệt</p></div><button class="text-button" type="button" data-goto="review" data-level="FLAGGED" data-review="PENDING">Xem tất cả</button></header><div id="priority" class="priority-list"></div></article>
+        <article id="overview-evidence" class="panel card"><p class="empty">Chọn bài viết để xem kết quả đánh giá.</p></article>
+      </div>
+      <details class="overview-more"><summary>Thống kê và tín hiệu tổng hợp</summary><div class="stack">
+      <article class="panel card"><header class="card-head"><h2>Phân bố mức rủi ro</h2></header><div id="distribution"></div></article>
+      <article class="panel card"><header class="card-head"><div><h2>Theo thời gian</h2><p class="card-sub">Ngày đăng; bài thiếu ngày đăng dùng ngày thu thập. 31 ngày gần nhất có dữ liệu.</p></div><div id="timeline-legend" class="legend"></div></header><div id="timeline" class="chart" role="img" aria-label="Biểu đồ số bài và số bài gắn cờ theo ngày"></div><div id="chart-tip" class="chart-tip"></div></article>
+      <div class="grid-2">
+        <article class="panel card"><header class="card-head"><div><h2>Rule kích hoạt nhiều nhất</h2><p class="card-sub">Bấm một rule để xem các bài liên quan.</p></div><div class="legend"><span><i class="sw sw-bar"></i>Gắn cờ</span><span><i class="sw sw-soft"></i>Không gắn cờ</span></div></header><div id="rule-bars" class="bars"></div></article>
+        <article class="panel card"><header class="card-head"><div><h2>Phân loại bài viết</h2><p class="card-sub">Theo nhóm dấu hiệu chiếm ưu thế.</p></div></header><div id="category-bars" class="bars"></div></article>
+      </div>
+      <div class="grid-2">
+        <article class="panel card"><header class="card-head"><div><h2>Cụm từ lặp lại</h2><p class="card-sub">Trong các bài gắn cờ, theo số bài.</p></div></header><div id="phrases" class="chips"></div></article>
+        <article class="panel card"><header class="card-head"><div><h2>Liên kết, tên miền, SĐT dùng lại</h2><p class="card-sub">Xuất hiện ở từ 2 bài trở lên.</p></div></header><div id="reused"></div></article>
+      </div>
+      </div></details>
+    </section>

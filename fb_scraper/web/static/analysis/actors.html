@@ -1,0 +1,12 @@
+<section id="tab-actors" class="tab-panel">
+      <div class="toolbar">
+        <label class="search-box grow"><span data-icon="search"></span><input id="actors-q" type="search" placeholder="Tìm tên tác giả hoặc nơi đăng…" aria-label="Tìm tác giả hoặc nơi đăng"></label>
+        <select id="actors-min" aria-label="Số bài tối thiểu"><option value="1">Từ 1 bài</option><option value="2">Từ 2 bài</option><option value="3">Từ 3 bài</option><option value="5">Từ 5 bài</option></select>
+        <label class="inline check"><input id="actors-flagged" type="checkbox" checked>Chỉ hiện có bài gắn cờ</label>
+      </div>
+      <p id="actors-summary" class="muted actors-summary"></p>
+      <article class="panel card"><header class="card-head"><div><h2>Nơi đăng nhiều bài gắn cờ</h2><p class="card-sub">Nhóm, trang hoặc hồ sơ chứa bài viết. Bấm một dòng để xem các bài.</p></div><a id="export-places" class="secondary-button" href="/api/analysis/actors/export?kind=places" download><span data-icon="download"></span>Xuất CSV</a></header>
+        <div class="table-wrap"><table id="places-table" class="actors-table"><thead><tr><th>Nơi đăng</th><th class="num">Bài</th><th class="num">Gắn cờ</th><th class="num">Cao</th><th class="num">Xác nhận</th><th>Tỷ lệ gắn cờ</th><th class="num">Tác giả</th></tr></thead><tbody></tbody></table></div><div id="places-note" class="table-note"></div></article>
+      <article class="panel card"><header class="card-head"><div><h2>Tác giả nhiều bài gắn cờ</h2><p class="card-sub">Là tín hiệu để ưu tiên kiểm tra, không phải kết luận tài khoản lừa đảo.</p></div><a id="export-authors" class="secondary-button" href="/api/analysis/actors/export?kind=authors" download><span data-icon="download"></span>Xuất CSV</a></header>
+        <div class="table-wrap"><table id="authors-table" class="actors-table"><thead><tr><th>Tác giả</th><th class="num">Bài</th><th class="num">Gắn cờ</th><th class="num">Cao</th><th class="num">Xác nhận</th><th class="num">Điểm TB</th><th class="num">Cao nhất</th></tr></thead><tbody></tbody></table></div><div id="authors-note" class="table-note"></div></article>
+    </section>

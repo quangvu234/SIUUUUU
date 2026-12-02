@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lịch sử · FB Collector</title><link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('fbc-theme')||'light'}catch{}</script>
+<link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/redesign.css">
+<link rel="stylesheet" href="/material.css">
+<script type="module" src="/history.js"></script></head>
+<body><aside id="app-sidebar" class="sidebar"></aside><main>
+<header class="page-header"><div><h1>Lịch sử thu thập</h1><p class="page-sub">Theo dõi kết quả, cấu hình và lỗi của từng lượt chạy.</p></div><button id="refresh-history" class="secondary-button" type="button"><span data-icon="refresh"></span>Làm mới</button></header>
+<div id="connection-error" class="alert" role="alert" hidden>Không kết nối được máy chủ. Kiểm tra cửa sổ terminal còn chạy rồi tải lại trang.</div><section id="history-summary" class="summary-strip" aria-label="Tổng hợp lượt chạy"></section>
+<section class="panel"><header class="section-head"><h2>Các lượt chạy</h2></header><div class="history-filters">
+<label class="search-box"><span data-icon="search"></span><input id="search-runs" type="search" placeholder="Tìm từ khóa hoặc nguồn…" aria-label="Tìm lượt chạy"></label>
+<select id="run-status" aria-label="Trạng thái lượt chạy"><option value="">Tất cả trạng thái</option><option value="running">Đang chạy</option><option value="completed">Hoàn tất</option><option value="partial">Một phần</option><option value="failed">Có lỗi</option><option value="cancelled">Đã dừng</option><option value="interrupted">Gián đoạn</option></select>
+<select id="run-period" aria-label="Khoảng thời gian"><option value="">Mọi thời điểm</option><option value="1">24 giờ gần đây</option><option value="7">7 ngày gần đây</option><option value="30">30 ngày gần đây</option></select></div>
+<div class="table-wrap"><table class="history-table"><thead><tr><th>Lượt chạy</th><th>Thời gian</th><th>Nguồn</th><th>Trạng thái</th><th>Bài mới</th><th>Bình luận</th><th>Lỗi</th></tr></thead><tbody id="run-list"></tbody></table></div>
+<div id="history-empty" class="empty-state" hidden><h3>Chưa có lượt chạy phù hợp</h3><p>Thử đổi bộ lọc hoặc bắt đầu thu thập dữ liệu.</p></div>
+<footer class="pagination"><span id="history-page"></span><div><button id="history-prev" class="page-button" type="button" aria-label="Trang trước"><span data-icon="chevronLeft"></span></button><span id="history-page-number" class="current-page">1</span><button id="history-next" class="page-button" type="button" aria-label="Trang sau"><span data-icon="chevronRight"></span></button></div></footer></section>
+<section id="history-detail" class="panel history-detail" aria-live="polite"><div class="detail-placeholder"><span data-icon="clock"></span><h3>Chọn một lượt chạy</h3><p>Cấu hình, kết quả và thông tin lỗi sẽ hiển thị ở đây.</p></div></section>
+</main><div id="toast" class="toast" role="status" hidden></div></body></html>

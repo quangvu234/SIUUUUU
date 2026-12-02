@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dashboard · FB Collector</title><link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('fbc-theme')||'light'}catch{}</script>
+<link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/redesign.css"><link rel="stylesheet" href="/dashboard.css">
+<link rel="stylesheet" href="/material.css">
+<script type="module" src="/dashboard.js"></script></head>
+<body><aside id="app-sidebar" class="sidebar"></aside><main class="dashboard">
+<header class="page-header"><div><h1>Dashboard</h1><p class="page-sub">Tổng quan thu thập và xử lý dữ liệu</p></div>
+<div class="page-actions"><button id="refresh" class="secondary-button" type="button"><span data-icon="refresh"></span>Làm mới</button>
+<button id="export-report" class="primary-button" type="button" disabled><span data-icon="download"></span>Xuất báo cáo</button></div></header>
+<div class="dash-toolbar">
+  <div class="dash-period" role="group" aria-label="Khoảng thời gian">
+    <button type="button" data-period="7" aria-pressed="true">7 ngày</button>
+    <button type="button" data-period="30" aria-pressed="false">30 ngày</button>
+    <button type="button" data-period="all" aria-pressed="false">Tất cả</button>
+    <button type="button" id="custom-period" data-period="custom" aria-controls="date-form" aria-expanded="false" aria-pressed="false">Tùy chọn</button>
+  </div>
+  <label class="dash-origin"><span data-icon="filter"></span><select id="origin" aria-label="Lọc theo nguồn"><option value="">Mọi nguồn</option></select></label>
+</div>
+<form id="date-form" class="dash-dates" hidden><label>Từ ngày<input type="date" id="from-date" required></label>
+<label>Đến ngày<input type="date" id="to-date" required></label><button class="secondary-button" type="submit">Áp dụng</button></form>
+<p id="dash-error" class="alert" role="alert" hidden></p>
+<p id="dash-state" role="status">Đang tải thống kê…</p>
+<div id="report" hidden>
+<section id="metrics" class="dash-metrics" aria-label="Các chỉ số chính"></section>
+<div class="dash-grid">
+  <section class="dash-card"><header><h2>Bài viết theo thời gian</h2><p id="trend-caption"></p></header>
+    <div id="trend"></div><details class="trend-details"><summary>Xem số liệu</summary><div id="trend-values"></div></details></section>
+  <section class="dash-card"><header><h2>Phân bố rủi ro</h2><p>Đánh giá gần nhất của mỗi bài</p></header>
+    <div id="risk-chart"></div><p id="risk-note" class="dash-note"></p></section>
+  <section class="dash-card"><header><h2>Nguồn nổi bật</h2><p>Mỗi bài có thể xuất hiện ở nhiều nguồn và từ khóa</p></header>
+    <div id="ranking"></div><button id="more-sources" type="button" class="dash-link" hidden></button></section>
+  <section class="dash-card"><header><h2>Chất lượng dữ liệu</h2><p>Mức độ hoàn thiện sau thu thập</p></header>
+    <dl id="quality"></dl><a class="dash-link" href="/history">Xem toàn bộ lịch sử</a></section>
+</div>
+<footer class="dash-footer"><span data-icon="info"></span><div><p>Thống kê dựa trên dữ liệu đã lưu. Ngày thu thập được tính theo giờ Việt Nam (UTC+7).</p><p id="report-updated"></p></div></footer>
+</div>
+</main><div id="toast" class="toast" role="status" hidden></div></body></html>

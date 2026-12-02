@@ -1,0 +1,15 @@
+<section id="tab-review" class="tab-panel">
+      <header class="review-heading"><div><h2>Danh sách bài viết</h2><p class="card-sub">Chọn một bài để đọc nội dung, đối chiếu bằng chứng và lưu kết quả duyệt.</p></div></header>
+      <div class="toolbar">
+        <label class="search-box grow"><span data-icon="search"></span><input id="filter-q" type="search" placeholder="Tìm nội dung, tác giả, mã rule…" aria-label="Tìm"></label>
+        <select id="filter-level" aria-label="Mức rủi ro"><option value="">Mọi mức</option><option value="FLAGGED">Gắn cờ (TB + Cao)</option><option value="HIGH">Cao</option><option value="MEDIUM">Trung bình</option><option value="LOW">Thấp</option></select>
+        <select id="filter-review" aria-label="Trạng thái duyệt"><option value="">Mọi trạng thái</option><option value="PENDING">Chờ duyệt</option><option value="REVIEWED">Đã duyệt</option><option value="CONFIRMED_SCAM">Xác nhận lừa đảo</option><option value="FALSE_POSITIVE">Báo nhầm</option><option value="NEEDS_INFO">Cần thêm thông tin</option></select>
+        <details class="review-filters"><summary>Lọc thêm</summary><div>
+          <label>Nhóm dấu hiệu<select id="filter-category" aria-label="Phân loại"><option value="">Mọi phân loại</option></select></label>
+          <label>Thứ tự hiển thị<select id="filter-sort" aria-label="Sắp xếp"><option value="score">Điểm cao nhất</option><option value="recent">Mới nhất</option><option value="oldest">Cũ nhất</option></select></label>
+        </div></details>
+      </div>
+      <div class="list-head"><span class="list-summary"><span id="risk-summary" class="muted"></span><span id="filter-scope" class="scope-chip" hidden></span></span><div class="list-actions"><button id="filter-reset" class="text-button" type="button" hidden>Xóa bộ lọc</button><a id="export-filtered" class="secondary-button" href="/api/analysis/export" download><span data-icon="download"></span>Xuất kết quả lọc</a></div></div>
+      <div id="risk-list" class="panel risk-list" aria-live="polite"></div>
+      <div class="pagination"><span id="risk-page"></span><div><button id="risk-prev" class="page-button" type="button" aria-label="Trang trước">←</button><button id="risk-next" class="page-button" type="button" aria-label="Trang sau">→</button></div></div>
+    </section>

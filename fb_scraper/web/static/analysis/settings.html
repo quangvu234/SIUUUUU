@@ -1,0 +1,22 @@
+<section id="tab-settings" class="tab-panel">
+  <div class="settings-workspace">
+    <article class="panel card">
+      <header class="card-head"><div><h2>Ngưỡng rủi ro</h2><p class="card-sub">Chọn mức điểm để ưu tiên những bài cần kiểm tra.</p></div></header>
+      <form id="settings-form" class="settings">
+        <fieldset class="settings-section"><legend>Phân mức điểm từ 0 đến 100</legend><p>Điểm thể hiện mức ưu tiên kiểm tra. Kết luận được lưu riêng khi bạn duyệt bài.</p>
+          <div class="number-fields"><label class="field-stack">Bắt đầu mức Trung bình<input name="medium" type="number" min="1" max="99" required><small>Từ điểm này, bài được gắn cờ.</small></label><label class="field-stack">Bắt đầu mức Cao<input name="high" type="number" min="2" max="100" required><small>Phải lớn hơn ngưỡng Trung bình.</small></label></div>
+          <div id="risk-ranges" class="risk-range" aria-label="Các khoảng điểm đang thiết lập"><span class="low">Thấp: 0–24</span><span class="medium">Trung bình: 25–59</span><span class="high">Cao: 60–100</span></div>
+        </fieldset>
+        <details class="settings-advanced"><summary>Tham số phân tích nâng cao</summary><div class="settings-advanced-content">
+          <label class="field-stack">Hệ số bài cảnh báo<input name="warning_context_factor" type="number" min="0" max="1" step="0.05" required><small>Giảm đóng góp của dấu hiệu trong ngữ cảnh cảnh báo.</small></label>
+          <label class="field-stack">Hệ số bình luận tác giả<input name="author_comment_factor" type="number" min="0" max="1" step="0.05" required><small>Chỉ áp dụng khi định danh khớp tác giả bài. Đặt 0 để bỏ đóng góp này.</small></label>
+          <label class="field-stack">Thu nhập cao, việc rào cản thấp (đ/ngày)<input name="income_per_day_threshold" type="number" min="0" step="50000" required><small>Cần kèm ngữ cảnh CTV, part-time, làm tại nhà hoặc việc rào cản thấp tương tự.</small></label>
+          <label class="field-stack">Lợi nhuận bất thường (%/tháng)<input name="return_per_month_threshold" type="number" min="0" step="1" required><small>Ngưỡng nhận diện tỷ suất lợi nhuận công bố.</small></label>
+          <label class="field-stack">Ngưỡng tương đồng<input name="similarity_threshold" type="number" min="0.05" max="1" step="0.05" required><small>Dùng cho trang Tìm bài tương tự. Không cộng vào điểm rủi ro.</small></label>
+        </div></details>
+        <button class="primary-button" type="submit">Lưu và chấm lại</button>
+      </form>
+    </article>
+    <article class="panel card"><header class="card-head"><div><h2>Đánh giá theo nhãn</h2><p class="card-sub">Đối chiếu dự đoán với các bài bạn đã kiểm tra.</p></div></header><div id="evaluation"></div></article>
+  </div>
+</section>

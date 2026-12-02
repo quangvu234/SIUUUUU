@@ -1,0 +1,27 @@
+﻿.venv/
+venv/
+fb_profile/
+__pycache__/
+*.pyc
+.env
+.env.*
+!.env.example
+data/
+# Historical screenshots may contain collected Facebook data.
+docs/ui-*.png
+.vscode/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.log
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.bak
+*.backup
+data/.author-key
+data/models/
+data/cache/

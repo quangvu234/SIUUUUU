@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Thu thập · FB Collector</title><link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('fbc-theme')||'light'}catch{}</script>
+<link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/redesign.css">
+<link rel="stylesheet" href="/material.css">
+<script type="module" src="/app.js"></script></head>
+<body><aside id="app-sidebar" class="sidebar"></aside><main>
+<header class="page-header"><div><h1>Thu thập dữ liệu</h1><p class="page-sub">Thiết lập nguồn, theo dõi lượt chạy và xem kết quả.</p></div><div class="page-actions" data-browser-controls></div></header>
+<div id="connection-error" class="alert" role="alert" hidden>Không kết nối được máy chủ. Kiểm tra cửa sổ terminal còn chạy rồi tải lại trang.</div><section class="summary-strip" aria-label="Dữ liệu đã lưu">
+<div><span data-icon="document"></span><strong id="stat-posts">—</strong><span>bài viết</span></div>
+<div><span data-icon="comment"></span><strong id="stat-comments">—</strong><span>bình luận</span></div>
+<div><span data-icon="image"></span><strong id="stat-images">—</strong><span>ảnh</span></div></section>
+<div class="collect-grid">
+<section class="panel source-panel"><form id="collect-form">
+<header class="section-head"><h2>Lượt thu thập mới</h2><select id="source-mode" name="mode" aria-label="Loại nguồn"><option value="auto">Tự nhận diện</option><option value="keyword">Từ khóa</option><option value="profile">Cá nhân</option><option value="page">Trang</option><option value="group">Nhóm</option></select></header>
+<label class="field-label" for="sources">Nguồn thu thập</label><textarea id="sources" rows="3" maxlength="16000" required placeholder="việc làm online tại nhà&#10;https://www.facebook.com/ten.trang"></textarea>
+<div class="source-meta"><span id="source-hint">Mỗi dòng một từ khóa hoặc URL</span><span id="source-count">0 nguồn</span></div>
+<div class="number-fields"><label class="field-label" for="max-posts">Bài / nguồn<input id="max-posts" type="number" min="1" max="500" value="20" required></label><label class="field-label" for="max-comments">Bình luận gốc / bài<input id="max-comments" type="number" min="0" max="5000" value="10" required></label></div>
+<details id="advanced-options" class="advanced-options"><summary>Tùy chọn nâng cao</summary><div class="advanced-fields"><label class="option-inline"><input id="recent-first" type="checkbox" checked>Ưu tiên bài mới nhất</label><label class="option-inline"><input id="scam-filter" type="checkbox">Chỉ giữ bài có dấu hiệu lừa đảo</label><p class="muted">Phản hồi được lấy kèm bình luận gốc. Bộ lọc dấu hiệu có thể loại cả mẫu bình thường dùng cho đánh giá.</p></div></details>
+<div id="form-error" class="form-error" role="alert" hidden></div>
+<div class="form-actions"><label class="option-inline"><input id="ocr" type="checkbox" role="switch">Đọc chữ trong ảnh</label><button id="start-button" class="primary-button" type="submit" disabled><span data-icon="play"></span>Bắt đầu thu thập</button></div>
+</form></section>
+<section class="panel activity-panel"><header class="section-head"><h2>Tiến trình</h2><span id="job-badge" class="status-badge idle">Sẵn sàng</span></header><div class="activity-body">
+<h3 id="activity-title">Sẵn sàng thu thập</h3><p id="activity-description">Nhập nguồn để bắt đầu lượt mới.</p>
+<div class="progress-caption"><span id="progress-label">Nguồn đã xử lý</span><span id="progress-count">—</span></div><progress id="job-progress" value="0" max="1" aria-label="Tiến độ thu thập"></progress>
+<ol class="run-steps"><li id="step-connect">Kết nối</li><li id="step-collect">Thu thập</li><li id="step-save">Lưu dữ liệu</li></ol>
+<p id="current-source" class="current-source"></p><div class="activity-actions"><button id="toggle-logs" class="text-button" type="button" aria-expanded="false" aria-controls="job-logs">Xem nhật ký</button><button id="stop-button" class="danger-button" type="button" hidden>Dừng thu thập</button></div>
+<pre id="job-logs" class="log-console" hidden tabindex="0" aria-label="Nhật ký thu thập"></pre></div></section></div>
+<section id="results" class="panel results-panel"><header class="section-head"><h2>Bài viết đã lưu <span id="result-count" class="count-badge">—</span></h2><div class="page-actions"><a class="text-button" href="/posts">Xem tất cả</a><a class="secondary-button" href="/api/export" download="posts.jsonl"><span data-icon="download"></span>Xuất dữ liệu</a></div></header><div class="post-filters"><label class="search-box"><span data-icon="search"></span><input id="search-posts" type="search" placeholder="Tìm nội dung hoặc tác giả…" aria-label="Tìm bài viết"></label>
+<select id="source-filter" aria-label="Lọc nguồn"><option value="">Tất cả nguồn</option></select>
+<select id="level-filter" aria-label="Lọc mức rủi ro"><option value="">Mọi mức rủi ro</option><option value="HIGH">Cao</option><option value="MEDIUM">Trung bình</option><option value="LOW">Thấp</option><option value="UNASSESSED">Chưa phân tích</option></select></div><div class="post-table" role="table" aria-label="Bài viết đã lưu"><div class="post-table-head" role="row"><span role="columnheader">Bài viết</span><span role="columnheader">Nguồn</span><span role="columnheader">Rủi ro</span><span role="columnheader">Bình luận</span></div><div id="post-list" role="rowgroup"></div></div>
+<div id="empty-results" class="empty-state" hidden><span data-icon="document"></span><h3>Chưa có bài viết</h3><p>Thêm nguồn và bắt đầu thu thập để xem kết quả.</p></div>
+<div id="pagination" class="pagination"><span id="page-label"></span><div><button id="previous-page" class="page-button" type="button" aria-label="Trang trước"><span data-icon="chevronLeft"></span></button><span id="page-number" class="current-page">1</span><button id="next-page" class="page-button" type="button" aria-label="Trang sau"><span data-icon="chevronRight"></span></button></div></div></section>
+<dialog id="post-dialog" aria-labelledby="detail-title"><header class="dialog-heading"><h2 id="detail-title">Chi tiết bài viết</h2><button id="close-dialog" class="close-button" type="button" aria-label="Đóng">×</button></header><div id="post-detail"></div></dialog>
+</main><div id="toast" class="toast" role="status" hidden></div></body></html>
