@@ -3,7 +3,7 @@ import json
 import sqlite3
 import unittest
 
-from fb_scraper.analysis import analytics, evaluation, pipeline, store
+from fb_scraper.analysis import analytics, pipeline, store
 from fb_scraper.common.identity import author_key
 from fb_scraper.storage import database as storage
 from fb_scraper.storage.crawl_store import crawl_run, record_discovery, recover_interrupted
@@ -59,7 +59,7 @@ class ResearchStorageTests(PersistenceFixture, unittest.TestCase):
     def test_rescoring_appends_predictions_and_preserves_labels_and_snapshot(self):
         identity = self.save()
         pipeline.run_analysis(self.db)
-        pipeline.set_review(self.db, identity, "CONFIRMED_SCAM", "checked", labeler="r1", data_split="val")
+        pipeline.set_review(self.db, identity, "CONFIRMED_SCAM", "checked", labeler="r1")
         first = self.db.execute("SELECT id,config_snapshot,input_snapshot FROM risk_assessments").fetchone()
         store.update_rule(self.db, "J04", weight=1)
         pipeline.run_analysis(self.db)
@@ -68,23 +68,9 @@ class ResearchStorageTests(PersistenceFixture, unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT config_snapshot,input_snapshot FROM risk_assessments WHERE id=?", (first[0],)).fetchone(), first[1:])
         self.assertEqual(json.loads(first[1])["settings"]["risk_thresholds"], {"medium": 25, "high": 60})
         self.assertEqual(self.db.execute("SELECT review_status FROM current_risk_assessments").fetchone()[0], "CONFIRMED_SCAM")
-        self.assertEqual(list_labels(self.db)[0]["data_split"], "val")
-        self.assertEqual(len(evaluation.labeled_scores(self.db)), 1)
+        self.assertNotIn("data_split", list_labels(self.db)[0])
 
-    def test_exact_duplicates_cannot_cross_splits_and_relabel_keeps_split(self):
-        first, second = self.save(), self.save("2")
-        pipeline.run_analysis(self.db)
-        set_label(self.db, first, "scam", data_split="train")
-        with self.assertRaisesRegex(ValueError, "split"):
-            set_label(self.db, second, "legit", data_split="test")
-        set_label(self.db, first, "uncertain", labeler="r2")
-        self.assertEqual(list_labels(self.db)[0]["data_split"], "train")
 
-    def test_duplicates_cannot_cross_splits_before_first_analysis(self):
-        first, second = self.save(), self.save("2")
-        set_label(self.db, first, "scam", data_split="train")
-        with self.assertRaisesRegex(ValueError, "split"):
-            set_label(self.db, second, "legit", data_split="test")
 
     def test_comment_completeness_is_invalidated_when_displayed_count_grows(self):
         identity = self.save()
@@ -93,18 +79,6 @@ class ResearchStorageTests(PersistenceFixture, unittest.TestCase):
         storage.save_post(self.db, {"post_id": "1", "comments": 5})
         self.assertEqual(self.db.execute("SELECT comments_status FROM posts WHERE id=?", (identity,)).fetchone()[0], "partial")
 
-    def test_train_and_test_do_not_choose_thresholds_and_low_threshold_is_valid(self):
-        from unittest.mock import patch
-        samples = [{"post_id": 1, "score": 5, "label": 1, "source": "review", "data_split": "test"},
-                   {"post_id": 2, "score": 0, "label": 0, "source": "review", "data_split": "test"}]
-        with patch.object(evaluation, "labeled_scores", return_value=samples):
-            self.assertIsNone(evaluation.evaluate(self.db, store.get_settings(self.db))["suggested"])
-            for sample in samples:
-                sample["data_split"] = "val"
-            result = evaluation.evaluate(self.db, store.get_settings(self.db))
-        thresholds = result["suggested"]
-        self.assertLess(thresholds["medium"], thresholds["high"])
-        store.set_setting(self.db, "risk_thresholds", thresholds)
 
     def test_comment_removal_and_media_only_updates_invalidate_analysis(self):
         identity = self.save()

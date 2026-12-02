@@ -202,7 +202,6 @@ DEFAULT_SETTINGS = {
     "author_comment_factor": 0.7,
     "income_per_day_threshold": 500000,
     "return_per_month_threshold": 10,
-    "similarity_threshold": 0.5,
     "max_evidence_per_rule": 3,
     # Bộ lọc khi thu thập (scam_filter): điểm tối thiểu để bài được lưu.
     "filter_min_score": 10,

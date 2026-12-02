@@ -5,7 +5,6 @@ from fb_scraper.analysis.default_rules import DEFAULT_SETTINGS, RULES
 from fb_scraper.analysis.features import extract
 from fb_scraper.analysis.rules import build_segments, compile_rule
 from fb_scraper.analysis.scoring import assess
-from fb_scraper.analysis.similarity import analyze
 from fb_scraper.analysis.text import accent_ratio, fold, lower_form
 
 COMPILED = [compile_rule(rule) for rule in RULES]
@@ -107,16 +106,6 @@ class RuleEngineTests(unittest.TestCase):
             compile_rule({**RULES[0], "conditions": [{"unknown": []}]})
 
 
-class SimilarityTests(unittest.TestCase):
-    def test_paraphrased_posts_cluster_together(self):
-        documents = {1: fold("Tuyển CTV online, làm nhiệm vụ nhận hoa hồng."),
-                     2: fold("Tuyển cộng tác viên làm online, hoàn thành nhiệm vụ để nhận hoa hồng."),
-                     3: fold("Bán nhà mặt tiền quận 3 giá tốt")}
-        result = analyze(documents, {1: {"phones": ["0900000001"]}, 2: {"phones": ["0900000001"]}}, 0.5)
-        self.assertEqual(result["clusters"][0]["post_ids"], [1, 2])
-        self.assertEqual(result["clusters"][0]["shared_phones"], ["0900000001"])
-        self.assertGreaterEqual(result["pairs"][0]["score"], 0.5)
-        self.assertEqual(len(result["clusters"]), 1)
 
 
 if __name__ == "__main__":

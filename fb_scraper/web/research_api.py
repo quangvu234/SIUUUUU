@@ -7,7 +7,9 @@ def get(db, path, params):
     if path == "/api/analysis/runs":
         return {"runs": crawl_store.list_runs(db, int(first("limit", "50")))}
     if path == "/api/analysis/labels":
-        return {"labels": label_store.list_labels(db, split=first("split") or None)}
+        if "split" in params:
+            raise ValueError("Chức năng chia tập dữ liệu đã được bỏ; chỉ còn kết quả duyệt bài.")
+        return {"labels": label_store.list_labels(db)}
     if path == "/api/analysis/entities":
         return {"entities": entity_store.list_entities(db, first("type") or None,
                     first("value") or None, int(first("limit", "200")))}
@@ -18,6 +20,8 @@ def get(db, path, params):
 
 
 def post(db, payload):
+    if "data_split" in payload:
+        raise ValueError("Chức năng chia tập dữ liệu đã được bỏ; chỉ còn kết quả duyệt bài.")
     return label_store.set_label(db, int(payload["post_id"]), payload.get("label"),
         labeler=payload.get("labeler", "local"), guideline_ver=payload.get("guideline_ver", "1"),
-        data_split=payload.get("data_split") or None, note=(payload.get("note") or "")[:1000] or None)
+        note=(payload.get("note") or "")[:1000] or None)

@@ -1,4 +1,4 @@
-"""Chuẩn hóa văn bản tiếng Việt cho so khớp rule, TF-IDF và đề xuất từ khóa.
+"""Chuẩn hóa văn bản tiếng Việt cho so khớp luật từ khóa và đề xuất từ khóa.
 
 Hai dạng văn bản được tạo từ nội dung gốc (nội dung gốc KHÔNG bị sửa trong database):
 - normalize(): NFC, bỏ ký tự vô hình, gộp khoảng trắng. Dùng để hiển thị/trích bằng chứng.

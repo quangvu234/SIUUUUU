@@ -111,7 +111,8 @@ def update_rule(db, rule_id, *, enabled=None, weight=None, priority=None):
 def get_settings(db):
     settings = {key: (dict(value) if isinstance(value, dict) else value) for key, value in DEFAULT_SETTINGS.items()}
     for row in _rows(db, "SELECT key, value FROM analysis_settings"):
-        settings[row["key"]] = json.loads(row["value"])
+        if row["key"] in DEFAULT_SETTINGS:
+            settings[row["key"]] = json.loads(row["value"])
     return settings
 
 
@@ -123,7 +124,7 @@ def set_setting(db, key, value):
         if not 0 < medium < high <= 100:
             raise ValueError("Ngưỡng phải thỏa 0 < medium < high ≤ 100.")
         value = {"medium": medium, "high": high}
-    elif key in {"warning_context_factor", "similarity_threshold", "author_comment_factor"}:
+    elif key in {"warning_context_factor", "author_comment_factor"}:
         value = float(value)
         if not 0 <= value <= 1:
             raise ValueError(f"{key} phải trong khoảng 0–1.")

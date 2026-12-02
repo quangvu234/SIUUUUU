@@ -10,7 +10,7 @@
 | `crawl_runs` | Mỗi lượt thu thập trực tiếp: cấu hình JSON, mã phiên bản scraper, thời điểm, trạng thái, lỗi và số liệu |
 | `post_hits` | Mỗi lần một bài đã lưu được phát hiện qua một từ khóa/nguồn trong một lượt cào |
 | `crawl_observations` | Mẫu số cho thống kê: gồm bài mới, bài cũ và bài bị bộ lọc loại; không lưu nội dung của bài bị loại |
-| `labels` | Lịch sử nhãn độc lập với dự đoán: người gán, phiên bản tiêu chí, split, nguồn nhãn và phiên bản bài |
+| `labels` | Lịch sử nhãn độc lập với dự đoán: người gán, phiên bản tiêu chí, nguồn kết quả duyệt và phiên bản bài |
 | `entities` | Số điện thoại, URL, tên miền, số tài khoản và định danh Zalo/Telegram đã chuẩn hóa |
 
 `search_hits` vẫn ghi việc tìm thấy cá nhân/nhóm; cột `run_id` liên kết về lượt cào.
@@ -78,17 +78,12 @@ JSONL `risk_assessments.jsonl` xuất toàn bộ lịch sử để đối chiế
 | NEEDS_INFO | uncertain |
 | PENDING | NULL |
 
-Chấm lại không sửa nhãn. Nhãn gắn với phiên bản nội dung; đánh giá định lượng bỏ qua
-nhãn của nội dung đã thay đổi. Số tương tác thay đổi không làm nhãn mất hiệu lực.
+Chấm lại không sửa quyết định của người duyệt. Kết quả duyệt gắn với phiên bản nội dung;
+người dùng có thể kiểm tra lịch sử khi nội dung thay đổi. Số tương tác đổi không làm nhãn mất hiệu lực.
 
-`data_split` nhận `train`, `val`, `test` hoặc NULL. Khi gán lại nhãn, split cũ được giữ;
-không cho chuyển một bài hoặc bản trùng chính xác đã biết sang split khác. Trước khi chia
-tập nên phân tích toàn bộ dữ liệu để nhận diện bản trùng. Các bản gần giống vẫn cần người
-nghiên cứu kiểm tra để tránh rò rỉ giữa train/test.
-
-Chọn ngưỡng bằng tập `val`; không dùng `train`/`test` để tối ưu ngưỡng. Nếu chưa chia tập,
-có thể hiệu chỉnh tham khảo trên mẫu chưa gán split, nhưng đó chưa phải đánh giá độc lập.
-Precision/recall/F1 ở ngưỡng cố định được trả thêm theo từng split.
+Cột `data_split` và index cũ được giữ để đọc dữ liệu lịch sử, không còn được dùng trong
+nghiệp vụ, API, CLI hoặc giao diện. Các kết quả duyệt mới không ghi giá trị vào cột này.
+Không chia tập và không tự chọn ngưỡng bằng nhãn.
 
 ## Thực thể, tác giả, chất lượng
 
@@ -129,19 +124,19 @@ giúp phát hiện thay đổi OCR riêng hoặc xóa bình luận, không giữ
 ```powershell
 python main.py storage --runs
 python main.py analyze history 1
-python main.py analyze label 1 --label scam --labeler reviewer-1 --guideline-ver 1 --split val
-python main.py analyze labels --split val --export labels.csv
+python main.py analyze label 1 --label scam --labeler reviewer-1 --guideline-ver 1
+python main.py analyze labels --export labels.csv
 python main.py analyze entities --type phone --value 0912345678
 python main.py storage --check-availability --post "POST_KEY"
 python main.py storage --export-jsonl
 ```
 
 Giao diện `/analysis`: tab Nhật ký cào, tìm thực thể trong Nội dung tương tự; hộp duyệt bài
-có người gán nhãn, phiên bản tiêu chí, split và nút xem lịch sử đánh giá.
+có người duyệt, ghi chú và nút xem lịch sử đánh giá.
 
 - GET `/api/analysis/runs`
 - GET `/api/analysis/history/<post_id>`
-- GET `/api/analysis/labels?split=val`
+- GET `/api/analysis/labels`
 - POST `/api/analysis/labels`
 - GET `/api/analysis/entities?type=phone&value=...`
 

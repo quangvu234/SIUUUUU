@@ -1,0 +1,50 @@
+<section class="groq-layout">
+  <aside class="panel card groq-connection">
+    <header class="card-head"><div><h2>1. Kết nối Groq</h2><p class="card-sub">Nhập key của bạn một lần trên máy này.</p></div></header>
+    <p id="groq-status" class="groq-status" role="status">Đang đọc cấu hình…</p>
+    <form id="groq-config" class="groq-form" autocomplete="off">
+      <label for="groq-key">API key</label>
+      <input id="groq-key" name="api_key" type="password" autocomplete="new-password" spellcheck="false" placeholder="Nhập API key Groq">
+      <p class="muted" id="groq-key-help">Key chỉ được gửi tới backend cục bộ, không trả lại trình duyệt.</p>
+      <label for="groq-model">Model phân tích</label><select id="groq-model" name="model"></select>
+      <details><summary>Tùy chọn gửi dữ liệu</summary><div class="groq-form">
+        <label class="groq-checkbox"><input id="groq-redact" type="checkbox" checked> Che SĐT, email, STK có tiền tố; link chỉ giữ tên miền</label>
+        <label class="groq-checkbox"><input id="groq-comments" type="checkbox" checked> Kèm bình luận khớp URL tài khoản tác giả và chữ OCR của chúng</label>
+        <label for="groq-limit">Giới hạn ký tự mỗi yêu cầu</label><input id="groq-limit" type="number" min="2000" max="20000" step="1000" value="12000" required>
+        <label for="groq-timeout">Thời gian chờ (giây)</label><input id="groq-timeout" type="number" min="5" max="90" value="45" required>
+      </div></details>
+      <button type="submit" class="primary-button">Lưu cấu hình</button>
+      <button id="groq-test" type="button" class="secondary-button">Kiểm tra kết nối</button>
+      <button id="groq-clear-key" type="button" class="text-button">Xóa key đã lưu</button>
+    </form>
+    <p class="muted">Kiểm tra kết nối chỉ đọc danh sách model. Nội dung bài được gửi tới Groq khi bạn bấm Phân tích. Việc che thông tin liên hệ không loại bỏ mọi dữ liệu cá nhân; hãy xem trước.</p>
+  </aside>
+  <div class="groq-workspace">
+    <article class="panel card">
+      <header class="card-head"><div><h2>2. Chọn nội dung</h2><p class="card-sub">AI gợi ý để bạn đối chiếu và quyết định nhãn.</p></div></header>
+      <form id="groq-analyze" class="groq-form">
+        <label for="groq-mode">Nguồn nội dung</label><select id="groq-mode"><option value="saved">Bài đã thu thập</option><option value="paste">Dán văn bản để thử</option></select>
+        <div id="groq-saved" class="groq-form">
+          <label for="groq-search">Tìm bài theo nội dung / tác giả</label><div class="groq-actions"><input id="groq-search" type="search" placeholder="Nhập nội dung cần tìm"><button id="groq-search-button" type="button" class="secondary-button">Tìm bài</button></div>
+          <label for="groq-post">Bài viết trong database</label><select id="groq-post"><option value="">Đang tải bài…</option></select>
+          <div class="groq-actions groq-pagination"><button id="groq-prev" type="button" class="secondary-button" disabled>Trang trước</button><span id="groq-page-info" class="muted" role="status">Đang tải…</span><button id="groq-next" type="button" class="secondary-button" disabled>Trang sau</button></div>
+          <a id="groq-review-link" href="/analysis/review">Mở bài để đối chiếu và duyệt</a>
+        </div>
+        <div id="groq-paste" class="groq-form" hidden><label for="groq-text">Văn bản cần phân tích</label><textarea id="groq-text" rows="7" maxlength="20000" placeholder="Dán nội dung bài viết…"></textarea><p class="muted">Kết quả thử được giữ tạm trong bộ nhớ máy chủ, không ghi vào database.</p></div>
+        <div class="groq-actions"><button id="groq-preview" type="button" class="secondary-button">Xem nội dung sẽ gửi</button><button id="groq-run" type="submit" class="primary-button">Phân tích bằng Groq</button></div>
+        <p id="groq-dirty" class="muted" hidden>Bạn đã đổi cấu hình. Hãy lưu trước khi phân tích.</p>
+      </form>
+      <div id="groq-preview-result" hidden></div>
+      <section class="groq-batch" aria-labelledby="groq-batch-title">
+        <h3 id="groq-batch-title">Phân tích tất cả bài viết</h3>
+        <p class="muted">Lấy toàn bộ bài tại lúc bắt đầu, gồm cả bài cũ ngoài trang đang xem và ngoài kết quả tìm kiếm. Dùng lại cache; các yêu cầu mới dùng token Groq của bạn. Hàng đợi vẫn chạy khi đóng tab nếu server còn mở.</p>
+        <div class="groq-actions"><button id="groq-batch-start" type="button" class="primary-button" disabled>Phân tích tất cả bài viết</button><button id="groq-batch-pause" type="button" class="secondary-button" hidden>Tạm dừng</button><button id="groq-batch-resume" type="button" class="secondary-button" hidden>Tiếp tục</button></div>
+        <p id="groq-batch-status" role="status">Chưa có lượt phân tích tất cả.</p>
+        <progress id="groq-batch-progress" value="0" max="1" aria-label="Tiến độ phân tích tất cả"></progress>
+        <p id="groq-batch-counts" class="muted"></p><p id="groq-batch-message" class="muted"></p>
+        <div id="groq-batch-errors"></div>
+      </section>
+    </article>
+    <article class="panel card"><header class="card-head"><div><h2>3. Kết quả đề xuất</h2><p class="card-sub">Được lưu riêng với điểm theo luật. Nhãn chính thức do bạn duyệt.</p></div></header><p id="groq-error" class="groq-status" role="alert" hidden></p><div id="groq-result" aria-live="polite"><p class="empty">Chọn bài để xem lịch sử hoặc bấm phân tích.</p></div></article>
+  </div>
+</section>

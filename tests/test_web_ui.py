@@ -192,7 +192,7 @@ class WebUITests(PersistenceFixture, unittest.TestCase):
         expect(self.page.locator('#priority .priority-item')).to_have_count(1)
         expect(self.page.locator('.evidence-preview-table tbody tr').first).to_be_visible()
         self.page.get_by_role('button',name='Phân tích',exact=True).click()
-        for name in ['check','actors','similar','entities','rules','settings','keywords','expansion','sources','import','runs']:
+        for name in ['check','actors','entities','rules','settings','keywords','expansion','sources','import','runs']:
             self.page.locator(f'#analysis-submenu a[href="/analysis/{name}"]').click()
             expect(self.page.locator(f'#tab-{name}')).to_be_visible()
             expect(self.page.locator('#analysis-submenu a[aria-current=page]')).to_have_attribute('href',f'/analysis/{name}')
@@ -203,7 +203,11 @@ class WebUITests(PersistenceFixture, unittest.TestCase):
         self.page.get_by_role('button',name='Duyệt bài & xem đầy đủ').click()
         expect(self.page.locator('#post-dialog')).to_be_visible()
         expect(self.page.locator('.labeling-advanced')).not_to_have_attribute('open','')
-        expect(self.page.get_by_label('Người gán nhãn',exact=True)).not_to_be_visible()
+        expect(self.page.get_by_label('Người duyệt',exact=True)).not_to_be_visible()
+        expect(self.page.get_by_label('Phân chia dữ liệu',exact=True)).to_have_count(0)
+        expect(self.page.get_by_label('Phiên bản tiêu chí',exact=True)).to_have_count(0)
+        expect(self.page.locator('#analysis-submenu a[href="/analysis/similar"]')).to_have_count(0)
+        expect(self.page.locator('#analysis-submenu a[href="/analysis/groq"]')).to_have_count(1)
         self.page.get_by_role('tab',name='Nội dung bài',exact=True).click()
         expect(self.page.locator('.reading-content')).to_contain_text('Tuyển cộng tác viên')
         self.page.get_by_role('tab',name='Bằng chứng',exact=True).click()

@@ -1,7 +1,7 @@
 # FB Collector
 
 Ứng dụng Python thu thập bài viết Facebook công khai, bình luận và ảnh, sau đó
-phân tích dấu hiệu lừa đảo tuyển dụng/đầu tư bằng bộ luật có trọng số.
+phân tích dấu hiệu lừa đảo tuyển dụng/đầu tư bằng bộ luật từ khóa có trọng số và AI Groq.
 Project dùng Playwright kết nối Chrome, SQLite để lưu dữ liệu và EasyOCR đọc
 chữ tiếng Việt/Anh trong ảnh.
 
@@ -26,7 +26,66 @@ Giữ PowerShell mở; nhấn `Ctrl+C` tại đó để dừng server.
 ```
 
 Có thể nhấp đúp **`start_ui.cmd`** để chạy tương đương. Nếu server đã chạy,
-mở lại địa chỉ trên thay vì khởi động thêm một server cùng cổng.
+lệnh `web --open` sẽ dùng lại server và mở tab giao diện, không khởi tạo database
+hoặc chấm điểm lại. `web` không có `--open` chỉ in địa chỉ và thoát khi đã có server.
+Nếu cổng bị ứng dụng khác chiếm, dùng `--port 8766` hoặc giải phóng cổng đó.
+
+## Phân tích bằng API key Groq
+
+1. Chạy giao diện, mở **Phân tích → Phân tích AI (Groq)** tại
+   [http://127.0.0.1:8765/analysis/groq](http://127.0.0.1:8765/analysis/groq).
+2. Nhập API key, chọn model và bấm **Lưu cấu hình**. Để trống ô key khi chỉ đổi tùy chọn.
+3. Bấm **Kiểm tra kết nối** để đọc danh sách model, không tạo yêu cầu suy luận.
+4. Chọn bài đã thu thập hoặc dán văn bản. Bấm **Xem nội dung sẽ gửi** để kiểm tra
+   văn bản sau khi che thông tin liên hệ và giới hạn độ dài.
+5. Bấm **Phân tích bằng Groq**. Xem đề xuất, bằng chứng, dữ kiện còn thiếu;
+   mở bài để tự duyệt. AI không tự thay đổi nhãn hoặc điểm theo luật.
+
+Để phân tích toàn bộ database, bấm **Phân tích tất cả N bài viết**. Hàng đợi lấy tất cả
+bài tại thời điểm bắt đầu, kể cả bài cũ ngoài trang đang xem hoặc ngoài kết quả tìm kiếm;
+không giới hạn 50 bài. Danh sách chọn từng bài có **Trang trước / Trang sau**, 50 bài mỗi trang.
+
+Hàng đợi xử lý tuần tự, dùng cache và nghỉ mặc định 15 giây giữa các yêu cầu mới.
+Tiến độ hiển thị kết quả mới, cache, lỗi, bài còn chờ và token đã ghi nhận từ kết quả thành công
+(không phải tổng chi phí tài khoản; phản hồi lỗi vẫn có thể đã tiêu token).
+Đóng tab không dừng hàng đợi nếu server còn chạy. Bấm **Tạm dừng** để dừng sau yêu cầu hiện tại,
+**Tiếp tục** để xử lý phần còn lại. Tiến độ lưu tại `data/.groq-batch.json`, không chứa API key
+hoặc nội dung bài; sau khi khởi động lại server, hàng đợi chờ bạn bấm Tiếp tục.
+
+Lỗi 429 có `Retry-After` không quá 5 phút sẽ chờ rồi thử lại tối đa 3 lần cho bài hiện tại.
+Hạn mức chờ dài/không rõ, lỗi key, mất mạng hoặc timeout sẽ tạm dừng, giữ nguyên các bài chờ.
+Lỗi cấu trúc/bằng chứng ghi nhận ở bài tương ứng và tiếp tục bài khác. Muốn thử lại bài lỗi,
+bấm Phân tích tất cả lần nữa; kết quả hợp lệ đã có sẽ dùng cache. Có thể đổi cấu hình khi đã tạm dừng;
+các bài còn lại dùng cấu hình hiện tại, mỗi kết quả vẫn lưu model/cấu hình riêng.
+
+Key lưu ở `data/.groq-config.json`, được mã hóa bằng Windows DPAPI trên Windows
+(chỉ tài khoản Windows đã lưu mới giải mã được). Trên hệ khác, file có quyền `0600`
+và không mã hóa. Key không trả về trình duyệt, không ghi vào SQLite/snapshot/xuất JSONL.
+Thư mục `data/` được Git bỏ qua; không chia sẻ file cấu hình hoặc file `.env` có key.
+Cũng có thể dùng biến môi trường `GROQ_API_KEY`; key lưu qua giao diện được ưu tiên.
+**Xóa key đã lưu** chỉ xóa key trong file, không xóa biến môi trường.
+
+Chỉ khi bấm phân tích, backend mới gửi văn bản tới Groq; token được tính theo tài khoản
+của bạn. Không tự chạy AI trong lúc thu thập hoặc khi mở trang. Cache tránh gọi lại
+cùng đầu vào/cấu hình; nút phân tích lại bằng API chủ động tạo yêu cầu mới.
+Kết quả của bài đã lưu nằm ở `groq_assessments`; văn bản dán thử chỉ được cache tạm
+trong RAM (tối đa 32 mục), mất khi dừng server. Mỗi kết quả lưu model, phiên bản/hash
+prompt, đầu vào đã xử lý, cấu hình và token usage. Dữ liệu dài có thể bị cắt và có cảnh báo.
+
+Đầu vào gồm nội dung bài, **chữ OCR đã có** trong ảnh bài và tùy chọn bình luận
+khớp URL tài khoản tác giả (gồm reply/chữ OCR của chúng). Không gửi ảnh gốc, bình luận
+người khác, điểm luật hoặc nhãn thủ công. Tùy chọn che thông tin không loại bỏ mọi dữ liệu
+cá nhân (ví dụ tên nằm trong văn bản); luôn xem trước nếu nội dung nhạy cảm.
+Groq hỗ trợ phân biệt bài tìm việc, tuyển dụng, đầu tư và cảnh báo; đề xuất vẫn có thể sai.
+Trích dẫn được đối chiếu sau khi chuẩn hóa Unicode/khoảng trắng và được lưu bằng
+đoạn gốc thực tế trong đầu vào. Khác nội dung, số tiền, dấu tiếng Việt hoặc sai nguồn
+vẫn bị từ chối; không dùng so khớp gần đúng để chấp nhận bằng chứng AI bịa ra.
+Lỗi hiển thị rõ nhóm nguyên nhân (JSON, cấu trúc, nguồn trích dẫn, nội dung trích dẫn
+hoặc hết giới hạn token). Kết quả không hợp lệ không được lưu và không tự gọi lại API.
+
+Tích hợp dùng HTTPS từ thư viện chuẩn, không cần cài thêm SDK. Các model được chọn
+hỗ trợ [Structured Outputs của Groq](https://console.groq.com/docs/structured-outputs).
+Lỗi xác thực, giới hạn 429 và timeout được hiển thị để bạn xử lý, không tự gửi lại yêu cầu.
 
 ## Cài đặt lần đầu
 
@@ -93,7 +152,7 @@ nội dung, và Escape để đóng menu Phân tích.
 
 Trang **Quản lý từ khóa** có tìm kiếm không dấu, lọc theo nhóm/trạng thái và
 phân trang 10 từ khóa. Các tùy chọn thu thập nâng cao được thu gọn mặc định.
-Trang **Ngưỡng và đánh giá** hiển thị ba khoảng điểm và tách tham số nâng cao
+Trang **Ngưỡng chấm điểm** hiển thị ba khoảng điểm và tách tham số nâng cao
 khỏi cấu hình ngưỡng thường dùng.
 
 | Trang | Chức năng |
@@ -153,8 +212,8 @@ Nhập tiếng Việt bình thường; chương trình tự mã hóa từ khóa 
 Khi xây tập dữ liệu đánh giá, cần cả mẫu bình thường và mẫu có dấu hiệu.
 Bỏ cờ `--scam-filter` khi thu bằng CLI và bỏ chọn **Chỉ giữ bài có dấu hiệu** trên giao diện.
 Bộ lọc có thể loại nhiều mẫu bình thường và các biến thể lừa đảo chưa khớp quy tắc, làm thay đổi
-thành phần mẫu dùng để tính Precision/Recall/F1. Nguồn, từ khóa và thứ tự kết quả Facebook
-cũng ảnh hưởng đến phạm vi dữ liệu đánh giá.
+thành phần dữ liệu được lưu. Nguồn, từ khóa và thứ tự kết quả Facebook
+cũng ảnh hưởng đến phạm vi bài thu thập được.
 
 ### Thu thập cá nhân, Trang và nhóm
 
@@ -256,8 +315,11 @@ Ngưỡng mặc định: **thấp dưới 25**, **trung bình từ 25 đến 59*
 Bình luận được tổng hợp riêng cho người duyệt. Nội dung và OCR trong bình luận có URL tài khoản
 khớp tác giả bài được xét với hệ số mặc định 0,7. Tên hiển thị trùng nhau chưa đủ để xác nhận tác giả.
 Chữ OCR của ảnh bài viết tiếp tục tham gia chấm điểm với hệ số nguồn 1.
-Các chức năng khác gồm TF-IDF/cosine để tìm bài tương tự, tra cứu thực thể và
-gán nhãn thủ công. Bộ chấm điểm hiện không dùng mô hình phân loại đã huấn luyện.
+Các chức năng khác gồm tra cứu thực thể, thống kê và duyệt thủ công.
+Groq hỗ trợ giải thích ngữ cảnh, đề xuất kết quả và trích bằng chứng theo yêu cầu.
+Điểm 0–100 do bộ luật tính; đề xuất AI và quyết định của người duyệt được lưu riêng.
+Không có bước huấn luyện, chia tập hoặc tự hiệu chỉnh ngưỡng từ dữ liệu có nhãn.
+Ngưỡng được chỉnh thủ công tại **Phân tích → Ngưỡng chấm điểm**.
 
 Giao diện web phân tích sau lượt thu thập. Với CLI `posts` hoặc `entity`,
 chạy phân tích riêng sau khi thu thập:

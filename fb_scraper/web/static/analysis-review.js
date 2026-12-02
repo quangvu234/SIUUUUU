@@ -127,17 +127,13 @@ function reviewForm(p) {
   const row = el('div', 'review-form'); const note = el('textarea'); note.name = 'note'; note.placeholder = 'Lý do hoặc thông tin cần kiểm tra thêm…'; note.rows=3; note.value = p.reviewer_note || ''; note.maxLength = 1000; note.setAttribute('aria-label', 'Ghi chú duyệt');
   const index = pageIds.indexOf(p.post_id); const hasNext = index >= 0 && (index < pageIds.length - 1 || offset + PAGE < total);
   const save = el('button', 'primary-button', hasNext ? 'Lưu và sang bài sau' : 'Lưu kết quả duyệt'); save.type = 'submit';
-  const labeler = el('input'); labeler.placeholder = 'Người gán nhãn'; labeler.value = p.label?.labeler || 'local'; labeler.setAttribute('aria-label', 'Người gán nhãn');
-  const guideline = el('input'); guideline.placeholder = 'Phiên bản tiêu chí'; guideline.value = p.label?.guideline_ver || '1'; guideline.setAttribute('aria-label', 'Phiên bản tiêu chí');
-  const split = el('select'); split.setAttribute('aria-label', 'Phân chia dữ liệu');
-  for (const [value, label] of [['', 'Chưa chia tập'], ['train', 'Huấn luyện (Train)'], ['val', 'Hiệu chỉnh (Validation)'], ['test', 'Kiểm thử (Test)']]) split.append(new Option(label, value));
-  split.value = p.label?.data_split || ''; if (split.value) split.disabled = true;
+  const labeler = el('input'); labeler.placeholder = 'Người duyệt'; labeler.value = p.label?.labeler || 'local'; labeler.setAttribute('aria-label', 'Người duyệt');
   const labeling = el('div', 'labeling-fields');
-  for (const [name,input] of [['Người gán nhãn',labeler],['Phiên bản tiêu chí',guideline],['Phân chia dữ liệu',split]]) {
+  for (const [name,input] of [['Người duyệt',labeler]]) {
     const label=el('label','',name); label.append(input); labeling.append(label);
   }
   const advanced=el('details','labeling-advanced');
-  advanced.append(el('summary','','Thông tin gán nhãn nâng cao'),el('p','card-sub','Dùng khi chuẩn bị dữ liệu huấn luyện hoặc đánh giá thuật toán.'),labeling);
+  advanced.append(el('summary','','Thông tin người duyệt'),labeling);
   const noteLabel=el('label','review-note-label','Ghi chú (tùy chọn)'); noteLabel.append(note);
   row.append(save);
   form.append(el('h3','','Kết quả duyệt'),el('p','card-sub','Chọn kết quả sau khi xem nội dung và bằng chứng.'),options,noteLabel,row,advanced);
@@ -145,7 +141,7 @@ function reviewForm(p) {
     event.preventDefault(); save.disabled = true;
     try {
       await api('/api/analysis/review', {post_id: p.post_id, status: form.status.value, note: note.value,
-        labeler: labeler.value, guideline_ver: guideline.value, data_split: split.value || null});
+        labeler: labeler.value});
       toast(`Đã lưu: ${REVIEWS[form.status.value]}.`); onChanged(); await loadPosts();
       if (hasNext && pageIds.indexOf(p.post_id) >= 0) await step(1); else await openPost(p.post_id);
     } finally { save.disabled = false; }
