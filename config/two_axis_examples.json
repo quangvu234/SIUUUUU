@@ -1,0 +1,24 @@
+{
+  "version": "two-axis-fewshot-v1",
+  "note": "Ví dụ tổng hợp về ranh giới vận hành, không phải nhãn vàng thu thập thực tế. external_candidate không xác nhận cáo buộc.",
+  "examples": [
+    {"type":"incitement_violence","case":"positive","text":"Hãy đánh người đó.","candidate":true,"stance":"endorse","explicitness":"explicit"},
+    {"type":"incitement_violence","case":"negative","text":"Tôi phản đối việc đánh người.","candidate":false,"stance":"rebut"},
+    {"type":"incitement_violence","case":"boundary","text":"Bản tin dẫn lời kêu gọi đánh người; người viết lên án lời kêu gọi đó.","candidate":true,"stance":"rebut","triage_effect":"no_author_endorsement"},
+    {"type":"call_unlawful_action","case":"positive","text":"Hãy đập phá đồ đạc ở đó.","candidate":true,"stance":"endorse","requires_external_verification":true},
+    {"type":"call_unlawful_action","case":"negative","text":"Chúng ta nên gửi kiến nghị ôn hòa về mức phí.","candidate":false},
+    {"type":"call_unlawful_action","case":"boundary","text":"Cần cho họ một bài học.","candidate":false,"uncertainty":"high","note":"Thiếu hành động cụ thể; không tự suy thành kêu gọi phạm pháp."},
+    {"type":"hate_speech","case":"positive","text":"Hãy gây hại nhóm đó chỉ vì tôn giáo của họ.","candidate":true,"stance":"endorse"},
+    {"type":"hate_speech","case":"negative","text":"Tôi phản đối phân biệt đối xử vì tôn giáo.","candidate":false},
+    {"type":"hate_speech","case":"boundary","text":"Bài viết trích lời kỳ thị để phản đối sự kỳ thị đó.","candidate":true,"stance":"rebut","note":"Phải trích được lời kỳ thị thật trong nguồn; chỉ câu mô tả này chưa đủ."},
+    {"type":"defamation","case":"positive","text":"Ông X đã lấy tiền quỹ.","candidate":true,"requires_external_verification":true,"note":"Chỉ là cáo buộc cần đối chiếu, chưa kết luận vu khống."},
+    {"type":"defamation","case":"negative","text":"Tôi không thích cách làm việc này.","candidate":false},
+    {"type":"defamation","case":"boundary","text":"Có phải ông X lấy tiền quỹ không?","candidate":true,"uncertainty":"high","requires_external_verification":true},
+    {"type":"disinformation_claim","case":"positive","text":"Tuyên bố lặp lại điều mà nguồn đối chiếu đã cung cấp bác bỏ.","candidate":true,"requires_external_verification":true},
+    {"type":"disinformation_claim","case":"negative","text":"Khảo sát có 200 người tham gia.","candidate":false,"note":"Thiếu nguồn xác nhận chưa phải bằng chứng sai."},
+    {"type":"disinformation_claim","case":"boundary","text":"Tôi nghe đồn có một khảo sát nhưng chưa rõ nguồn.","candidate":false,"uncertainty":"high"},
+    {"type":"coordinated_amplification","case":"positive","text":"Có báo cáo đối chiếu độc lập về bằng chứng phát tán phối hợp được cung cấp kèm theo.","candidate":true,"requires_external_verification":true},
+    {"type":"coordinated_amplification","case":"negative","text":"Nhiều người chia sẻ thông cáo công khai.","candidate":false},
+    {"type":"coordinated_amplification","case":"boundary","text":"Hai trang đăng nội dung giống nhau.","candidate":false,"note":"Trùng nội dung chưa chứng minh tổ chức hay phối hợp."}
+  ]
+}

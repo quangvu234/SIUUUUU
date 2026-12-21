@@ -76,10 +76,14 @@ async def collect(config, *, commands=None):
                     errors_before = len(run.errors)
                     print(f"Bắt đầu nguồn {index + 1}/{len(plan)}: {source['value']}", flush=True)
                     try:
-                        if config.get("crawler", "dom") == "browser_use":
+                        if source['kind']=='post':
+                            from fb_scraper.posts.single import collect as collect_single
+                            stats=await collect_single(context,db,source['value'],options,known,ocr)
+                        elif config.get("crawler", "dom") == "browser_use":
                             from fb_scraper.browser_use.collector import collect as collect_browser_use
+                            selected={'profile_id':config['browser_use_profile_id']} if config.get('browser_use_profile_id') is not None else {}
                             stats = await collect_browser_use(context, db, source, options, known, ocr,
-                                config["browser_use_model"], config.get("browser_use_max_steps", 20), emit)
+                                config["browser_use_model"], config.get("browser_use_max_steps", 20), emit,**selected)
                         elif source["kind"] == "keyword":
                             page = await context.new_page()
                             try:
@@ -111,8 +115,13 @@ async def collect(config, *, commands=None):
                         _record_status(db, source, ok, None if ok else run.errors[-1]["error"], stats=stats)
                         run.source_finished(source["value"], ok)
                     emit(type="source_done", completed=index + 1, total=len(plan))
+                if config.get('video_text'):
+                    from fb_scraper.web.collection.videos import prepare
+                    await prepare(db,context,run,emit,frame_ocr=config.get('video_frame_ocr',False))
             from fb_scraper.web.collection.analysis import analyze
-            await analyze(db, run, config.get("analysis_mode", "none"), emit, model=config.get("ai_model"))
+            selected={'profile_id':config['ai_profile_id']} if config.get('ai_profile_id') is not None else {}
+            if 'ai_stage_plan' in config:selected['stage_plan']=config['ai_stage_plan']
+            await analyze(db, run, config.get("analysis_mode", "none"), emit, model=config.get("ai_model"),**selected)
     except asyncio.CancelledError:
         cancelled = True
         print("Đã nhận yêu cầu dừng. Đang lưu kết quả đã thu thập…", flush=True)

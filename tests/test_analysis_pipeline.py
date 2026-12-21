@@ -86,9 +86,9 @@ class PipelineTests(PersistenceFixture, unittest.TestCase):
 
     def test_keywords_crud_and_validation(self):
         store.ensure_defaults(self.db)
-        identity, created = store.add_keyword(self.db, "  Việc  làm   ONLINE ", "JOB")
+        identity, created = store.add_keyword(self.db, "  KIỂM  chứng   THÔNG TIN ", "OTHER")
         self.assertFalse(created)  # trùng từ khóa mặc định sau chuẩn hóa
-        identity, created = store.add_keyword(self.db, "Sàn USDT", "INVESTMENT")
+        identity, created = store.add_keyword(self.db, "Báo cáo thống kê", "OTHER")
         self.assertTrue(created)
         self.assertEqual(store.remove_keyword(self.db, identity), 1)
         with self.assertRaises(ValueError):

@@ -6,7 +6,8 @@ from uuid import uuid4
 
 from fb_scraper.storage.migration_v5 import upgrade_v5
 from fb_scraper.storage.migration_v7 import upgrade_v7
-from fb_scraper.storage.schema import SCHEMA_VERSION, as_dict, columns, create_tables
+from fb_scraper.storage.migration_v15 import retire_tables
+from fb_scraper.storage.schema import SCHEMA_VERSION, as_dict, columns, create_tables, execute_schema
 
 
 def read_rows(db, table):
@@ -107,6 +108,19 @@ def upgrade(db, database_path, data_path):
     db.execute("PRAGMA foreign_keys=OFF")
     try:
         db.execute("BEGIN IMMEDIATE")
+        if version in (13, 14, 15) and not legacy:
+            # Replaying historical backfills fires comment revision triggers even
+            # for unchanged content. This upgrade only widens the review CHECK.
+            if version == 13:
+                from fb_scraper.storage.migration_v14 import extend_reviews
+                extend_reviews(db)
+            retire_tables(db)
+            execute_schema(db, 'schema_media_ai.sql')
+            if db.execute('PRAGMA foreign_key_check').fetchall():
+                raise RuntimeError('Migration tạo khóa ngoại không hợp lệ; đã rollback.')
+            db.execute(f'PRAGMA user_version={SCHEMA_VERSION}')
+            db.commit()
+            return
         old_tables = []
         if legacy:
             for table in ("posts", "profiles", "groups", "search_results"):
@@ -154,6 +168,7 @@ def upgrade(db, database_path, data_path):
         upgrade_v4(db, data_path)
         upgrade_v5(db)
         upgrade_v7(db)
+        retire_tables(db)
         if db.execute("PRAGMA foreign_key_check").fetchall():
             raise RuntimeError("Migration tạo khóa ngoại không hợp lệ; đã rollback.")
         db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")

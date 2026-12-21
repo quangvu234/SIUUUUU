@@ -12,7 +12,21 @@ from fb_scraper.storage.records import post_view
 
 class PersistenceFixture:
     """Chỉ cung cấp dữ liệu/hàm hỗ trợ; các ca kiểm thử nằm trong test_*.py."""
+    def assertRetiredStorageAbsent(self, db):
+        from fb_scraper.storage.migration_v15 import RETIRED_TABLES
+        names = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type IN ('table','view')")}
+        self.assertFalse(names.intersection(RETIRED_TABLES))
+        self.assertFalse(any(name.startswith('kb_search_') for name in names))
+        self.assertNotIn('current_risk_assessments', names)
+        self.assertNotIn('current_labels', names)
+
     def setUp(self):
+        # Existing regression fixtures deliberately exercise the historical v3 contract.
+        # New-profile tests explicitly enable editorial, independently of this fixture.
+        from fb_scraper.analysis.ai import config as ai_config
+        legacy_profile = patch.dict(ai_config.DEFAULTS, {'editorial_enabled': False})
+        legacy_profile.start()
+        self.addCleanup(legacy_profile.stop)
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.data = Path(self.temporary.name) / "project" / "data"

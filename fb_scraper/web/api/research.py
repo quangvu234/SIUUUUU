@@ -1,12 +1,10 @@
-"""API truy vết lượt cào, lịch sử phân tích tự động và thực thể."""
-from fb_scraper.storage import crawl_store, entity_store
+"""API truy vết lượt cào và lịch sử phân tích tự động."""
+from fb_scraper.storage import crawl_store
 
 def get(db, path, params):
     first = lambda key, default='': params.get(key, [default])[0]
     if path == '/api/analysis/runs':
         return {'runs': crawl_store.list_runs(db, int(first('limit', '50')))}
-    if path == '/api/analysis/entities':
-        return {'entities': entity_store.list_entities(db, first('type') or None, first('value') or None, int(first('limit', '200')))}
     if path.startswith('/api/analysis/history/'):
         post_id = int(path.rsplit('/', 1)[-1])
         return {'assessments': _ai_history(db, post_id)}

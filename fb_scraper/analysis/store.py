@@ -1,45 +1,9 @@
 """Từ khóa phục vụ tìm kiếm/thu thập; không có luật chấm điểm."""
 from fb_scraper.analysis.text import keyword_norm
 from fb_scraper.storage.schema import as_dict, now
-DEFAULT_KEYWORDS = {'JOB': ['Việc làm online',
-         'Việc nhẹ lương cao',
-         'Tuyển cộng tác viên',
-         'Làm nhiệm vụ nhận hoa hồng',
-         'Nạp tiền để nhận việc',
-         'Đóng phí tuyển dụng',
-         'Đặt cọc công việc'],
- 'INVESTMENT': ['Đầu tư sinh lời',
-                'Cam kết lợi nhuận',
-                'Đầu tư không rủi ro',
-                'Lợi nhuận mỗi ngày',
-                'Nạp tiền đầu tư',
-                'Nạp tiền để rút tiền',
-                'Đầu tư tài chính online']}
-OPERATIONAL_KEYWORDS = {'JOB': ['tuyển ctv online nhận hoa hồng',
-         'tuyển ctv chốt đơn tại nhà',
-         'làm nhiệm vụ nhận hoa hồng ib',
-         'tuyển ctv thả tim tiktok',
-         'việc làm online chỉ cần điện thoại',
-         'tuyển ctv đánh giá sản phẩm',
-         'kiếm thêm thu nhập cho sinh viên inbox',
-         'nhận hoa hồng 20% mỗi đơn',
-         'tuyển ctv like video nhận tiền',
-         'làm nhiệm vụ shopee nhận hoa hồng',
-         'ứng tiền đơn hàng nhận hoa hồng',
-         'việc làm tại nhà 500k/ngày',
-         'tuyển nhân viên trực page tại nhà',
-         'tuyển ctv xem quảng cáo nhận tiền'],
- 'INVESTMENT': ['kèm 1-1 lợi nhuận mỗi ngày',
-                'nhóm tín hiệu vào lệnh',
-                'x2 tài khoản',
-                'lãi 3% mỗi ngày',
-                'đầu tư usdt lợi nhuận cố định',
-                'lợi nhuận cố định hàng ngày',
-                'nhóm kín tín hiệu usdt',
-                'đầu tư forex cam kết lãi',
-                'chuyên gia kèm lệnh crypto',
-                'rút tiền cần đóng phí xác minh'],
- 'OTHER': ['hỗ trợ lấy lại tiền bị lừa', 'hacker lấy lại tiền lừa đảo']}
+# Người dùng chủ động chọn chủ đề nghiên cứu, không có danh sách theo dõi chính trị.
+DEFAULT_KEYWORDS = {'OTHER': ['thông tin đính chính', 'kiểm chứng thông tin', 'thông báo công khai']}
+OPERATIONAL_KEYWORDS = {}
 CATEGORIES = {'JOB', 'INVESTMENT', 'OTHER'}
 
 def _rows(db, query, params=()):
@@ -109,7 +73,7 @@ def keyword_performance(db):
             continue
         item['ids'].add(identity)
         try:
-            item['flagged'] += bool(version == current and json.loads(raw or '{}').get('suggested_label') == 'scam')
+            item['flagged'] += bool(version == current and json.loads(raw or '{}').get('suggested_label') == 'needs_verification')
         except (ValueError, TypeError):
             pass
     runs = dict(db.execute('SELECT discovery_key,count(DISTINCT run_id) FROM crawl_observations GROUP BY discovery_key'))

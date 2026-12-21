@@ -8,8 +8,9 @@ import unittest
 from urllib.error import HTTPError, URLError
 from unittest.mock import patch
 
-from fb_scraper.analysis.ai import client, config, contracts, inputs, service
+from fb_scraper.analysis.ai import client, config, inputs, service
 from fb_scraper.storage import database as storage
+from fb_scraper.storage.schema import SCHEMA_VERSION
 from fb_scraper.web.api import ai as ai_api
 from tests.persistence_fixtures import PersistenceFixture
 
@@ -17,10 +18,13 @@ KEY = "test-key-never-use-for-network"
 TEXT = "Tuyển CTV. Nạp tiền để nhận hoa hồng. Zalo 0912345678."
 
 
-def completion(segments, label="scam"):
-    return {"intent": "recruitment", "suggested_label": label, "reason": "Có yêu cầu nạp tiền.",
-            "evidence": [{"source_id": segments[0]["source_id"], "quote": "Nạp tiền để nhận hoa hồng."}],
-            "missing_information": ["Cần xác minh bên tuyển dụng."]}
+def completion(segments, label="needs_verification"):
+    label = {"scam": "needs_verification", "legit": "no_claims", "uncertain": "insufficient_data"}.get(label, label)
+    evidence = [{"source_id": segments[0]["source_id"], "quote": "Nạp tiền để nhận hoa hồng."}]
+    return {"intent": "news", "suggested_label": label, "topics": ["society"],
+            "claims": [{**evidence[0], "statement": "Bài viết đề cập nạp tiền để nhận hoa hồng."}] if label == "needs_verification" else [],
+            "reason": "Có nội dung cần người dùng đối chiếu với nguồn gốc.",
+            "evidence": evidence, "missing_information": ["Cần nguồn đối chiếu độc lập."]}
 
 
 def fake_response(settings, segments):
@@ -49,7 +53,7 @@ class AITests(PersistenceFixture, unittest.TestCase):
         if os.name == "nt":
             self.assertNotIn(KEY, saved)
             self.assertIn('"dpapi"', saved)
-        config.save({"api_key": "", "model": config.MODELS[1]})
+        config.save({"api_key": "", "model": "custom-test-model"})
         self.assertEqual(config.load()["api_key"], KEY)
         config.save({"api_key": KEY + "2"})
         self.assertEqual(config.load()["api_key"], KEY + "2")
@@ -106,8 +110,7 @@ class AITests(PersistenceFixture, unittest.TestCase):
             self.assertTrue(service.history(self.identity)["items"][0]["stale"])
             service.analyze({"post_id": self.identity})
             self.assertEqual(provider.call_count, 3)
-        self.assertEqual(self.db.execute("SELECT count(*) FROM labels").fetchone()[0], 0)
-        self.assertEqual(self.db.execute("SELECT count(*) FROM risk_assessments").fetchone()[0], 0)
+        self.assertRetiredStorageAbsent(self.db)
         storage.export_jsonl(self.db)
         self.assertNotIn(KEY, (self.data / "groq_assessments.jsonl").read_text(encoding="utf-8"))
 
@@ -185,4 +188,4 @@ class AITests(PersistenceFixture, unittest.TestCase):
         self.addCleanup(self.db.close)
         self.assertEqual(self.db.execute("SELECT content FROM posts WHERE id=?", (self.identity,)).fetchone()[0], TEXT)
         self.assertEqual(service.history(self.identity)["items"], [])
-        self.assertTrue(list(self.data.glob("posts.before-v8-*.db")))
+        self.assertTrue(list(self.data.glob(f"posts.before-v{SCHEMA_VERSION}-*.db")))

@@ -66,4 +66,6 @@ async def from_page(page, public):
         if key in post:
             verified[key] = post[key]
     verified["post_id"] = make_post_id(actual, verified["text"], verified.get("author", ""))
+    if '_raw_observation' in post:
+        verified['_raw_observation'] = post['_raw_observation']
     return verified

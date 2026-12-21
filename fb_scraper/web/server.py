@@ -16,7 +16,7 @@ from fb_scraper.common.logs import get_logger
 from fb_scraper.web.api import analysis as analysis_api
 from fb_scraper.web import data, startup
 from fb_scraper.web.dashboard.service import dashboard
-from fb_scraper.web.analysis_pages import render_page
+from fb_scraper.web.analysis_pages import render_page, redirect
 from fb_scraper.web.assets import ASSETS
 from fb_scraper.web.collection.jobs import JobManager
 from fb_scraper.web.collection.sources import RunRequest, build_plan
@@ -41,6 +41,13 @@ class AppServer(ThreadingHTTPServer):
         self.manager = manager or JobManager()
         self.token = secrets.token_urlsafe(32)
         self.browser_cache = (0, False)
+        from fb_scraper.media.jobs import MediaJobs
+        self.media_manager = MediaJobs()
+
+    def server_close(self):
+        if hasattr(self, 'media_manager'):
+            self.media_manager.close()
+        super().server_close()
 
     def browser_ready(self):
         checked, ready = self.browser_cache
@@ -78,38 +85,48 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            # Navigation can cancel an in-flight read; there is no client left to answer.
+            self.close_connection = True
 
     def do_GET(self):
         if not self.valid_host():
             return self.respond({"error": "Host không hợp lệ."}, 403)
         parsed = urlparse(self.path)
         path = parsed.path
-        redirects = {"/analysis/groq": "/analysis/ai", "/analysis/review": "/analysis/results"}
-        if path.rstrip("/") in redirects:
+        destination = redirect(path, parsed.query)
+        if destination:
             self.send_response(302)
-            self.send_header("Location", redirects[path.rstrip("/")] + ("?" + parsed.query if parsed.query else ""))
+            self.send_header("Location", destination)
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
         path = path.replace("/api/analysis/groq/", "/api/analysis/ai/", 1)
         try:
-            if path == "/analysis" or path.startswith("/analysis/"):
-                page = render_page(path)
-                return self.respond(page, content_type="text/html") if page else self.respond({"error": "Không tìm thấy trang."}, 404)
+            page = render_page(path)
+            if page is not None:
+                return self.respond(page, content_type="text/html")
             if path in ASSETS:
                 filename, mime = ASSETS[path]
                 return self.respond(filename.read_bytes(), content_type=mime)
             if path == "/api/health":
                 return self.respond(startup.identity())
+            if path == '/api/av/file':
+                from fb_scraper.web.media_api import stream_file
+                return stream_file(self, parse_qs(parsed.query))
+            if path == '/api/av' or path.startswith('/api/av/'):
+                from fb_scraper.web.media_api import get
+                return self.respond(get(path, parse_qs(parsed.query), self.server.media_manager))
             if path == "/api/dashboard":
                 return self.respond(dashboard(parse_qs(parsed.query)))
             if path == "/api/collectors":
                 from fb_scraper.browser_use.config import public
                 return self.respond({"browser_use": public()})
             if path.startswith("/api/media/"):
-                media = data.media_file(int(path[len("/api/media/"):]))
+                media = data.media_file(int(path[len("/api/media/"):]), parse_qs(parsed.query).get('sha256', [None])[0])
                 return self.respond(media[0], content_type=media[1]) if media else self.respond({"error": "Không tìm thấy ảnh."}, 404)
             if path == "/api/state":
                 snapshot = self.server.manager.snapshot()
@@ -170,7 +187,16 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return self.rfile.read(length)
 
+    def valid_mutation(self):
+        expected = {f'http://127.0.0.1:{self.server.server_port}', f'http://localhost:{self.server.server_port}'}
+        origin = self.headers.get('Origin')
+        return (origin is None or origin in expected) and hmac.compare_digest(
+            self.headers.get('X-Scraper-Token', ''), self.server.token)
+
     def do_POST(self):
+        if urlparse(self.path).path == '/api/av/upload':
+            from fb_scraper.web.media_api import upload
+            return upload(self)
         body = self.read_body(UPLOAD_LIMIT if self.path == "/api/analysis/import" else 65536)
         if not self.valid_host():
             return self.respond({"error": "Host không hợp lệ."}, 403)
@@ -185,15 +211,21 @@ class Handler(BaseHTTPRequestHandler):
             if body is None:
                 return self.respond({"error": "Đầu vào quá lớn hoặc rỗng."}, 400)
             payload = json.loads(body)
+            if self.path.startswith('/api/av/'):
+                from fb_scraper.web.media_api import post
+                return self.respond(post(self.path, payload, self.server.media_manager), 202)
             if self.path == "/api/run":
                 request = RunRequest.model_validate(payload)
                 plan = build_plan(request)
                 from fb_scraper.web.collection.analysis import validate_start
-                selected_model = validate_start(request.analysis_mode, request.ai_model)
+                selected_model = validate_start(request.analysis_mode, request.ai_model,request.ai_profile_id) if request.ai_profile_id is not None else validate_start(request.analysis_mode, request.ai_model)
                 from fb_scraper.browser_use.config import validate_start as validate_crawler
-                crawler_model = validate_crawler(request.crawler, request.browser_use_model)
+                crawler_model = validate_crawler(request.crawler, request.browser_use_model,request.browser_use_profile_id) if request.browser_use_profile_id is not None else validate_crawler(request.crawler, request.browser_use_model)
                 config = {"plan": plan, "analysis_mode": request.analysis_mode, "ai_model": selected_model,
+                          'video_text':request.video_text,'video_frame_ocr':request.video_frame_ocr,
+                          "ai_profile_id":request.ai_profile_id,
                           "crawler": request.crawler, "browser_use_model": crawler_model,
+                          "browser_use_profile_id":request.browser_use_profile_id,
                           "browser_use_max_steps": request.browser_use_max_steps,
                           "options": {"max_posts": request.max_posts,
                           "max_comments": request.max_comments, "all_comments": request.all_comments, "ocr": request.ocr,
@@ -256,6 +288,7 @@ def run_cli(argv=None):
         server.server_close()
         raise
     database.close()
+    server.media_manager.start()
     url = f"http://127.0.0.1:{server.server_port}"
     print(f"Giao diện thu thập: {url}\nGiữ terminal này mở. Nhấn Ctrl+C để tắt giao diện.", flush=True)
     if args.open:

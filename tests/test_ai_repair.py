@@ -10,7 +10,7 @@ from tests.test_ai import KEY, TEXT
 from tests.test_ai_validation import envelope, result
 
 
-def completion(intent="recruitment", **overrides):
+def completion(intent="news", **overrides):
     return result("unused", intent=intent, evidence=[{"source_id": "post", "quote_id": "e1"}], **overrides)
 
 
@@ -20,18 +20,18 @@ def response(value, tokens=10, model="test-model"):
 
 class RepairTests(unittest.TestCase):
     def setUp(self):
-        self.settings = {**config.DEFAULTS, "provider": "freellmapi", "model": "auto:scam-deep"}
+        self.settings = {**config.DEFAULTS, "provider": "freellmapi", "model": "auto:scam-deep", 'audit_calls':False,'editorial_enabled':False}
         self.segments = [{"source_id": "post", "text": TEXT}]
 
     def test_local_format_normalization_needs_only_one_request_and_preserves_text(self):
-        value = completion(intent=" RECRUITMENT ")
-        value["suggested_label"] = "SCAM"
+        value = completion(intent=" NEWS ")
+        value["suggested_label"] = "NEEDS_VERIFICATION"
         value["evidence"] = [{"source_id": " POST ", "quote_id": " E1 "}]
         raw = envelope("```JSON\n" + json.dumps(value) + "\n```", usage={"total_tokens": 15})
         with patch.object(client, "request", return_value=raw) as send:
             checked = client.analyze(self.settings, self.segments)
         send.assert_called_once()
-        self.assertEqual(checked["result"]["intent"], "recruitment")
+        self.assertEqual(checked["result"]["intent"], "news")
         self.assertEqual(checked["result"]["evidence"], [{"source_id": "post", "quote": TEXT}])
         self.assertEqual(checked["usage"]["total_tokens"], 15)
         self.assertFalse(checked["processing"]["repair_attempted"])
@@ -53,7 +53,7 @@ class RepairTests(unittest.TestCase):
                 self.assertTrue(checked["processing"]["repair_attempted"])
                 self.assertEqual(checked["processing"]["request_count"], 2)
                 self.assertEqual(checked["usage"]["total_tokens"], (bad.get("usage") or {}).get("total_tokens", 0) + 20)
-                self.assertEqual(checked["result"]["suggested_label"], "scam")
+                self.assertEqual(checked["result"]["suggested_label"], "needs_verification")
 
     def test_two_invalid_results_still_fail_without_inventing_intent_or_evidence(self):
         bad = response(completion(intent="private-intent-do-not-echo"))
@@ -120,8 +120,7 @@ class RepairPersistenceTests(PersistenceFixture, unittest.TestCase):
         self.assertEqual([a["model"] for a in metadata["attempts"]], ["first", "second"])
         self.assertEqual(metadata["attempts"][0]["validation_error"], "response_schema")
         self.assertEqual(self.db.execute("SELECT count(*) FROM groq_assessments").fetchone()[0], 1)
-        self.assertEqual(self.db.execute("SELECT count(*) FROM labels").fetchone()[0], 0)
-        self.assertEqual(self.db.execute("SELECT count(*) FROM risk_assessments").fetchone()[0], 0)
+        self.assertRetiredStorageAbsent(self.db)
         self.assertNotIn(KEY, json.dumps(service.history(self.identity)))
 
     def test_exhausted_corrections_write_no_ai_result_or_label(self):
@@ -130,4 +129,4 @@ class RepairPersistenceTests(PersistenceFixture, unittest.TestCase):
                 service.analyze({"post_id": self.identity})
         self.assertEqual(send.call_count, 2)
         self.assertEqual(self.db.execute("SELECT count(*) FROM groq_assessments").fetchone()[0], 0)
-        self.assertEqual(self.db.execute("SELECT count(*) FROM labels").fetchone()[0], 0)
+        self.assertRetiredStorageAbsent(self.db)

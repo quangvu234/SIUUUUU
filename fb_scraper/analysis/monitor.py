@@ -23,7 +23,7 @@ def list_sources(db, *, monitored_only=False):
     query = (f"SELECT {','.join('s.' + name for name in SOURCE_FIELDS)}, "
              "(SELECT COUNT(*) FROM posts p WHERE p.source_id=s.id) AS post_count, "
              "(SELECT COUNT(*) FROM posts p JOIN groq_assessments a ON a.id=(SELECT max(x.id) FROM groq_assessments x WHERE x.post_id=p.id) "
-             " WHERE p.source_id=s.id AND a.data_version=p.data_version AND json_valid(a.result) AND json_extract(a.result,'$.suggested_label')='scam') AS flagged_count "
+             " WHERE p.source_id=s.id AND a.data_version=p.data_version AND json_valid(a.result) AND json_extract(a.result,'$.suggested_label')='needs_verification') AS flagged_count "
              "FROM sources s" + (" WHERE s.monitor_enabled=1" if monitored_only else "") +
              " ORDER BY s.monitor_enabled DESC, s.last_checked_at DESC, s.id")
     cursor = db.execute(query)

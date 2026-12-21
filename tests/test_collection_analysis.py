@@ -48,8 +48,7 @@ class CollectionAnalysisTests(PersistenceFixture, unittest.IsolatedAsyncioTestCa
             self.assertEqual(report["tokens"], 0 if iteration else 246)
         self.assertEqual(self.provider.call_count, 2)
         self.assertEqual(self.db.execute("SELECT count(*) FROM groq_assessments").fetchone()[0], 2)
-        self.assertEqual(self.db.execute("SELECT count(*) FROM risk_assessments").fetchone()[0], 0)
-        self.assertEqual(self.db.execute("SELECT count(*) FROM labels").fetchone()[0], 0)
+        self.assertRetiredStorageAbsent(self.db)
         self.assertNotIn(KEY, json.dumps(run.config))
         self.assertTrue(all("pending_post_ids" not in event["analysis"] for event in self.events))
 
@@ -117,7 +116,7 @@ class CollectionAnalysisTests(PersistenceFixture, unittest.IsolatedAsyncioTestCa
                                          "options": {"max_posts": 1}, "analysis_mode": "ai"})
         self.assertEqual(code, 0)
         self.provider.assert_called_once()
-        self.assertEqual(self.db.execute("SELECT count(*) FROM risk_assessments").fetchone()[0], 0)
+        self.assertRetiredStorageAbsent(self.db)
         self.assertEqual(self.db.execute("SELECT p.post_key FROM posts p JOIN groq_assessments a ON a.post_id=p.id").fetchone()[0], "worker-target")
         saved = json.loads(self.db.execute("SELECT config FROM crawl_runs ORDER BY id DESC LIMIT 1").fetchone()[0])
         self.assertEqual((saved["analysis_mode"], saved["analysis"]["status"]), ("ai", "completed"))

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chi tiết bài viết · ContentLens</title>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('fbc-theme')||'light'}catch{}</script>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/material.css"><link rel="stylesheet" href="/components.css"><link rel="stylesheet" href="/workspaces.css">
+<link rel="stylesheet" href="/ai.css"><link rel="stylesheet" href="/media.css"><link rel="stylesheet" href="/review.css">
+<script type="module" src="/review-detail.js"></script></head>
+<body><aside id="app-sidebar" class="sidebar"></aside>
+
+<main class="review-detail">
+<a id="detail-back" class="text-button review-back" href="/posts"><span data-icon="chevronLeft"></span>Quay lại danh sách bài viết</a>
+<header class="page-header"><div><p class="page-eyebrow">Đọc và đánh giá từng bài</p><h1>Chi tiết bài viết</h1><p id="detail-subtitle" class="page-sub">Đang tải bài viết…</p></div><div class="page-actions"><a id="detail-analyze" class="secondary-button" href="/analysis/ai">Phân tích AI</a><button id="detail-refresh" class="icon-button" type="button" aria-label="Tải lại chi tiết"><span data-icon="refresh"></span></button></div></header>
+<div id="connection-error" class="alert" role="alert" hidden>Không kết nối được máy chủ.</div>
+<p id="detail-error" class="alert" role="alert" hidden></p>
+<div id="detail-body" hidden><div id="post-detail">
+<div class="review-detail-status"><span id="detail-level" class="risk-pill unassessed">Chưa phân tích</span><span id="detail-priority"></span><span id="detail-review-status" class="muted" role="status"></span></div>
+<nav class="review-detail-tabs" role="tablist" aria-label="Chi tiết bài viết">
+<button id="detail-tab-content" type="button" role="tab" data-detail-tab="content" aria-selected="true" aria-controls="detail-panel-content">Bài viết</button>
+<button id="detail-tab-analysis" type="button" role="tab" data-detail-tab="analysis" aria-selected="false" aria-controls="detail-panel-analysis" tabindex="-1">Phân tích &amp; bằng chứng</button>
+<button id="detail-tab-review" type="button" role="tab" data-detail-tab="review" aria-selected="false" aria-controls="detail-panel-review" tabindex="-1">Đánh giá</button>
+</nav>
+<section id="detail-panel-content" class="panel review-detail-panel" role="tabpanel" aria-labelledby="detail-tab-content"><div id="queue-content"></div></section>
+<section id="detail-panel-analysis" class="panel review-detail-panel" role="tabpanel" aria-labelledby="detail-tab-analysis" hidden><div id="queue-decision"></div></section>
+<section id="detail-panel-review" class="panel review-detail-panel" role="tabpanel" aria-labelledby="detail-tab-review" hidden>
+<h2>Kiểm duyệt bài viết</h2><p class="review-detail-help">Đánh giá nhận định và bằng chứng AI. Kết luận của bạn được lưu riêng với kết quả phân tích.</p>
+<p id="detail-saved" class="review-saved" role="status" hidden>Đã lưu đánh giá. Bạn có thể quay lại danh sách bài viết.</p>
+<div id="detail-review"></div><a id="detail-list-link" class="secondary-button" href="/posts">Về danh sách bài viết</a>
+</section>
+</div></div>
+</main>
+<div id="toast" class="toast" role="status" hidden></div></body></html>

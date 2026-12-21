@@ -3,6 +3,7 @@ import http.client
 import json
 import threading
 import unittest
+from urllib.parse import parse_qs, urlparse
 from unittest.mock import patch
 
 from fb_scraper.web.server import AppServer
@@ -94,10 +95,48 @@ class WebHTTPTests(PersistenceFixture, unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body)["stats"]["posts"], 0)
         self.assertFalse(storage.DB_PATH.exists())
-        for path in ("/", "/posts", "/history", "/styles.css", "/redesign.css", "/app.js", "/comments.js",
+        for path in ("/", "/posts", "/history", "/material.css", "/components.css", "/workspaces.css", "/app.js", "/comments.js",
                      "/workspace.js", "/posts.js", "/post-detail.js", "/history.js", "/favicon.svg"):
             self.assertEqual(self.request(path)[0], 200)
+        self.assertEqual(json.loads(self.request('/api/analysis/runs')[1]), {'runs': []})
+        self.assertFalse(storage.DB_PATH.exists())
         self.assertEqual(self.request("/../.env")[0], 404)
+
+    def test_legacy_analysis_links_redirect_to_the_owning_module_and_keep_filters(self):
+        cases = [("/reports", "/dashboard"), ("/analysis", "/analysis/ai"), ("/analysis/overview", "/dashboard"),
+                 ("/analysis/results", "/posts"), ("/analysis/review", "/posts"),
+                 ("/analysis/runs", "/history"), ("/analysis/tools", "/analysis/ai"),
+                 ("/analysis/keywords", "/collect/keywords"),
+                 ("/analysis/sources", "/collect/sources"), ("/analysis/import", "/posts/import")]
+        for old, new in cases:
+            with self.subTest(path=old):
+                connection = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+                try:
+                    connection.request("GET", old + "?level=uncertain&ids=1,2&post=17&period=all&origin=kw%3Atest")
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 302)
+                    target = urlparse(response.getheader("Location"))
+                    response.read()
+                    self.assertEqual(target.path, new)
+                    params = parse_qs(target.query)
+                    self.assertEqual(params["origin"], ["kw:test"])
+                    self.assertEqual(params["level"], ["uncertain"])
+                    self.assertEqual(params["ids"], ["1,2"])
+                    if new == "/posts":
+                        self.assertEqual(params["post_id"], ["17"])
+                        self.assertNotIn("post", params)
+                finally:
+                    connection.close()
+        self.assertFalse(storage.DB_PATH.exists())
+
+    def test_preparation_pages_belong_to_collection_or_posts(self):
+        for path, module in (("/collect/keywords", "collect"), ("/collect/sources", "collect"),
+                             ("/posts/import", "posts")):
+            with self.subTest(path=path):
+                status, body = self.request(path)
+                self.assertEqual(status, 200)
+                self.assertIn(f'data-module="{module}"'.encode(), body)
+                self.assertNotIn(b'id="post-dialog"', body)
 
     def test_start_routes_mixed_sources_and_serializes_runs(self):
         payload = {"analysis_mode": "none", "sources": "Python\nhttps://www.facebook.com/groups/123", "max_posts": 3, "max_comments": 2}

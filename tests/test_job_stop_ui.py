@@ -58,8 +58,10 @@ class StopUITests(PersistenceFixture, unittest.TestCase):
                 page.on('pageerror', lambda error: errors.append(str(error)))
                 page.goto(f'http://127.0.0.1:{server.server_port}/')
                 page.locator('#sources').fill('hang')
+                page.locator('#open-crawl-config').click()
                 page.locator('input[name="crawler"][value="browser_use"]').check()
                 expect(page.locator('#start-button')).to_be_enabled()
+                page.locator('#apply-crawl-config').click()
                 # Danh sách bài bị chậm không được chặn cập nhật trạng thái worker.
                 pending_posts = []
                 page.route('**/api/posts?*', lambda route: pending_posts.append(route))

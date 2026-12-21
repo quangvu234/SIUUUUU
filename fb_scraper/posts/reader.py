@@ -141,6 +141,8 @@ EXTRACT_JS = r"""
       .map(i => ({src: i.currentSrc || i.src, w: i.naturalWidth, h: i.naturalHeight, page: i.closest('a[href]')?.href || ''})),
     videos: [...el.querySelectorAll('video')].filter(v => !inComment(v))
       .map(v => v.currentSrc || v.src || v.querySelector('source')?.src || '').filter(url => /^https?:/.test(url)),
+    video_count: [...el.querySelectorAll('video')].filter(v => !inComment(v)).length || Number(Boolean(el.querySelector('[data-video-id],[aria-label^="Phát video"],[aria-label^="Play video"]'))),
+    video_ids: [...el.querySelectorAll('[data-video-id]')].filter(v => !inComment(v)).map(v=>v.getAttribute('data-video-id')).filter(Boolean),
   };});
 }
 """.replace("__POST_URL_PREDICATE__", POST_URL_JS).replace("__COMMENT_LABEL__", COMMENT_LABEL_JS)

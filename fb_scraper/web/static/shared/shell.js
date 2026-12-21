@@ -1,5 +1,13 @@
 // Phần dùng chung của hai trang: icon, gọi API có token, thông báo, giao diện sáng/tối, trạng thái Chrome.
 const ICONS = {
+  quote:'<path d="M10 5H4v7h5v7H3M21 5h-6v7h5v7h-6"/>',
+  menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',plus:'<path d="M12 4v16M4 12h16"/>',
+  folder:'<path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9H3Z"/>',
+  queue:'<path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1"/>',
+  chart:'<path d="M4 20V9h4v11M10 20V4h4v16M16 20v-8h4v8"/>',
+  sparkle:'<path d="m12 3 2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4ZM20 2v4m-2-2h4"/>',
+  copy:'<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V3H3v13h5"/>',
+  settings:'<path d="m10 3-1 3-3 1-3-1-1 4 2 2v3l-1 2 3 3 3-1 3 1 2 2 4-2v-3l2-2 3-1-1-4-3-1-2-2V3Z"/><circle cx="12" cy="12" r="3"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   layers: '<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',

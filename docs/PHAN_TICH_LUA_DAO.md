@@ -1,3 +1,5 @@
+> Tài liệu lịch sử trước phiên bản OSINT. Nghiệp vụ hiện tại ở [OSINT_WORKFLOW.md](OSINT_WORKFLOW.md) và README.md. Database mới dùng schema v10 trong `data/osint/osint.db`.
+
 # Phân tích dấu hiệu lừa đảo bằng AI
 
 ## Phạm vi hiện tại
@@ -34,12 +36,28 @@ Từ khóa trong `analysis/store.py` chỉ dùng để tìm kiếm bài Facebook
 Đây là nhận định có thể sai, cần đọc bằng chứng và xác minh nguồn thông tin.
 Không có điểm số, nhãn duyệt, tập train/test hay huấn luyện mô hình trong luồng này.
 
+## Xác nhận của con người
+
+Ngay trong kết quả AI ở `/analysis/ai` và tab Phân tích AI của bài viết, chọn
+**AI nhận định đúng** hoặc **AI nhận định sai**, rồi **Lưu xác nhận**.
+Người xác nhận và ghi chú là phần có thể mở thêm; **Bỏ xác nhận** đưa về trạng thái chưa xác nhận.
+Đây là phản hồi về nhận định/bằng chứng AI, không tự đổi `scam` thành `legit` khi chọn sai.
+
+`storage/ai_reviews.py` lưu lịch sử trong bảng `ai_reviews` (schema v9): `id`,
+`assessment_id`, `verdict` (`correct`, `incorrect`, `pending`), `reviewer`, `note`, `reviewed_at`.
+API `POST /api/analysis/ai/review` nhận ID lần phân tích và `expected_review_id`;
+kiểm tra phiên bản trong giao dịch để tránh hai tab ghi đè xác nhận của nhau.
+Chỉ kết quả mới nhất, còn khớp dữ liệu bài, cho phép xác nhận; lịch sử cũ vẫn đọc được.
+Các trường `human_review` và `review_history` được trả cùng lịch sử AI.
+Không cần cấu hình key, không gọi mô hình, không sửa kết quả/bằng chứng AI gốc hay mức Dashboard.
+Xác nhận được xuất trong `ai_reviews.jsonl` khi xuất snapshot dữ liệu.
+
 ## Cách sử dụng
 
 1. Chạy `python main.py web`, mở `/analysis/ai`.
 2. Lưu Unified API key, Base URL cục bộ của FreeLLMAPI và model/profile.
 3. Xem trước nội dung sẽ gửi, rồi phân tích một bài hoặc chọn Phân tích tất cả.
-4. Xem nhận định và bằng chứng ở `/analysis/results`, chi tiết bài hoặc dashboard.
+4. Xem nhận định và bằng chứng trong `/posts`, chi tiết bài hoặc dashboard.
 
 Ô AI trên trang Thu thập được bật mặc định; có thể tắt để chỉ lưu dữ liệu.
 Browser Use vẫn cần model và token để điều hướng ngay cả khi tắt phân tích sau crawl.
@@ -51,7 +69,16 @@ Model/profile có thể chọn riêng cho mỗi lượt, không thay cấu hình
 
 Giữ `crawl_runs`, `post_hits`, `entities`, bài/bình luận/media cùng lịch sử AI.
 Các bảng `detection_rules`, `analysis_settings`, `post_analysis`, `risk_assessments`,
-`labels`, `keyword_suggestions` và migration cũ chỉ phục vụ tương thích lịch sử;
+`labels`, `keyword_suggestions` đã được gỡ khỏi database hiện hành từ schema v15; dữ liệu cũ nằm trong bản sao trước migration;
 ứng dụng không đọc chúng để quyết định kết quả/cảnh báo hiện tại.
 API chấm điểm, chỉnh luật/ngưỡng và ghi nhãn cũ trả 404.
 Không xóa dữ liệu đã thu thập khi chuyển sang AI.
+
+## Tổ chức giao diện
+
+Mục Phân tích có ba trang: `/analysis/ai`, `/analysis/actors`, `/analysis/entities`.
+Tổng quan và cảnh báo nằm tại Dashboard; danh sách/kết quả/chi tiết bài nằm tại Bài viết;
+nhật ký lượt thu thập nằm tại Lịch sử. Từ khóa và nguồn nằm ở `/collect/keywords`,
+`/collect/sources`; nhập file nằm ở `/posts/import`.
+Liên kết cũ được chuyển hướng và giữ bộ lọc. Cấu hình AI thu gọn khi đã kết nối;
+phân tích hàng loạt mở khi người dùng chọn hoặc có lượt đang xử lý/cần tiếp tục.

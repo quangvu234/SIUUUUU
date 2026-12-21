@@ -14,9 +14,9 @@ from fb_scraper.storage.schema import TABLES
 # save_entity được dùng qua storage.save_entity bởi entities/collector.py.
 from fb_scraper.storage.source_store import save_entity, write_search_result  # noqa: F401
 
-DATA = PROJECT_ROOT / "data"
+DATA = PROJECT_ROOT / "data" / "osint"
 IMG_DIR = DATA / "images"
-DB_PATH = DATA / "posts.db"
+DB_PATH = DATA / "osint.db"
 JSONL_PATH = DATA / "posts.jsonl"
 
 
@@ -84,7 +84,10 @@ def save_search_result(db, result):
 
 # Các bảng được xuất thành data/<bảng>.jsonl bởi export_jsonl().
 EXPORTED_TABLES = ("posts", "sources", "comments", "media", "post_versions", "search_hits",
-                   "crawl_runs", "post_hits", "crawl_observations", "entities", "groq_assessments")
+                   "crawl_runs", "post_hits", "crawl_observations", "entities", "groq_assessments", "ai_reviews",
+                   "media_processing_runs", "media_segments", "raw_observations", "content_fingerprints",
+                   "analysis_gate_events", "media_blobs",
+                   "analysis_raw_refs","comment_fingerprints","media_frames","analysis_media_evidence","model_calls","provider_circuits","media_ai_analyses")
 
 
 def count_rows(db, table):
@@ -100,7 +103,7 @@ def export_sources(db):
 def export_jsonl(db):
     """Xuất mỗi bảng một file JSONL; posts.jsonl kèm bình luận/media/lịch sử để đọc một dòng là đủ."""
     statuses = [export_rows(db, JSONL_PATH, "SELECT * FROM posts ORDER BY id", ("metadata",),
-                            transform=lambda row: post_record(db, row["post_key"]))]
+                            transform=lambda row: post_record(db, row["post_key"], media_history=True))]
     statuses.append(export_sources(db))
     statuses.append(export_rows(db, DATA / "comments.jsonl", "SELECT * FROM comments ORDER BY id"))
     statuses.append(export_rows(db, DATA / "media.jsonl", "SELECT * FROM media ORDER BY id", ("metadata",)))
@@ -111,6 +114,17 @@ def export_jsonl(db):
         statuses.append(export_rows(db, DATA / (table + ".jsonl"), f"SELECT * FROM {table} ORDER BY id", json_fields))
     statuses.append(export_rows(db, DATA / "groq_assessments.jsonl", "SELECT * FROM groq_assessments ORDER BY id",
                                 ("result", "usage", "config_snapshot", "input_snapshot")))
+    statuses.append(export_rows(db, DATA / "ai_reviews.jsonl", "SELECT * FROM ai_reviews ORDER BY id"))
+    statuses.append(export_rows(db, DATA / 'media_processing_runs.jsonl', 'SELECT * FROM media_processing_runs ORDER BY id',
+                                ('config', 'result_metadata')))
+    statuses.append(export_rows(db, DATA / 'media_segments.jsonl', 'SELECT * FROM media_segments ORDER BY id', ('metadata',)))
+    statuses.append(export_rows(db, DATA / 'media_ai_analyses.jsonl', 'SELECT * FROM media_ai_analyses ORDER BY id',
+                                ('input_snapshot', 'result', 'usage')))
+    for table, fields in {'raw_observations': (), 'content_fingerprints': ('metadata',),
+                          'analysis_gate_events': ('config_snapshot',), 'media_blobs': ()}.items():
+        statuses.append(export_rows(db, DATA / (table + '.jsonl'), 'SELECT * FROM ' + table + ' ORDER BY id', fields))
+    for table in ('analysis_raw_refs','comment_fingerprints','media_frames','analysis_media_evidence','model_calls','provider_circuits'):
+        statuses.append(export_rows(db, DATA / (table + '.jsonl'), 'SELECT * FROM ' + table))
     return all(statuses)
 
 

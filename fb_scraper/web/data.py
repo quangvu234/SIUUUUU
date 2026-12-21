@@ -35,7 +35,7 @@ def summary():
 
 
 def list_posts(query="", offset=0, limit=12, *, level="", source="", scope=None):
-    if level not in {"", "scam", "legit", "uncertain", "UNASSESSED", "stale"}:
+    if level not in {"", "needs_verification", "no_claims", "insufficient_data", "UNASSESSED", "stale", 'ALERT', 'CONTEXT_REVIEW', 'NO_ALERT'}:
         raise ValueError("Mức rủi ro không hợp lệ.")
     if source and (not source.isdigit() or int(source) < 1):
         raise ValueError("Nguồn không hợp lệ.")
@@ -44,13 +44,16 @@ def list_posts(query="", offset=0, limit=12, *, level="", source="", scope=None)
             return {"items": [], "total": 0}
         where = "WHERE instr(casefold(coalesce(p.content,'') || ' ' || coalesce(p.author,'') || ' ' || s.source_label || ' ' || p.metadata), ?) > 0"
         params = [query.casefold()]
-        current = "a.data_version=p.data_version AND json_extract(CASE WHEN json_valid(a.result) THEN a.result ELSE '{}' END,'$.suggested_label') IN ('scam','legit','uncertain')"
+        current = "a.data_version=p.data_version AND json_extract(CASE WHEN json_valid(a.result) THEN a.result ELSE '{}' END,'$.suggested_label') IN ('needs_verification','no_claims','insufficient_data')"
         if level == "UNASSESSED":
             where += " AND a.id IS NULL"
         elif level == "stale":
             where += " AND a.id IS NOT NULL AND NOT coalesce((" + current + "),0)"
+        elif level in {'ALERT','CONTEXT_REVIEW','NO_ALERT'}:
+            where += " AND (" + current + ") AND json_extract(a.result,'$.analysis_version')='editorial-alert-v1' AND json_extract(a.result,'$.alert.decision')=?"
+            params.append(level)
         elif level:
-            where += " AND (" + current + ") AND json_extract(a.result,'$.suggested_label')=?"
+            where += " AND (" + current + ") AND coalesce(json_extract(a.result,'$.analysis_version'),'')!='editorial-alert-v1' AND json_extract(a.result,'$.suggested_label')=?"
             params.append(level)
         if source:
             where += " AND p.source_id=?"
@@ -69,7 +72,9 @@ def list_posts(query="", offset=0, limit=12, *, level="", source="", scope=None)
                 clause, values = selection.posts()
                 where += " AND (" + clause + ")"
                 params.extend(values)
-        base = "FROM posts p JOIN sources s ON s.id=p.source_id LEFT JOIN groq_assessments a ON a.id=(SELECT max(x.id) FROM groq_assessments x WHERE x.post_id=p.id) " + where
+        from fb_scraper.analysis.ai import batch_scope
+        join=batch_scope.latest() if level not in {'needs_verification','no_claims','insufficient_data'} else batch_scope.LATEST
+        base = "FROM posts p JOIN sources s ON s.id=p.source_id " + join+' '+where
         total = db.execute("SELECT COUNT(*) " + base, params).fetchone()[0]
         keys = db.execute("SELECT p.post_key " + base + " ORDER BY p.last_seen_at DESC,p.id DESC LIMIT ? OFFSET ?",
                           (*params, limit, offset)).fetchall()
@@ -93,12 +98,19 @@ def get_post(identity):
         return post
 
 
-def media_file(identity):
+def media_file(identity, digest=None):
     """Chỉ phục vụ ảnh đã ghi trong database và nằm trong thư mục ảnh của dự án."""
     from fb_scraper.storage.media_store import absolute_path
     with database() as db:
-        row = db.execute("SELECT file_path FROM media WHERE id=? AND media_type IN ('image','gif')",
-                         (identity,)).fetchone() if has_posts(db) else None
+        if digest is not None:
+            import re
+            if not isinstance(digest, str) or not re.fullmatch('[0-9a-f]{64}', digest):
+                return None
+            row = db.execute('SELECT file_path FROM media_blobs WHERE media_id=? AND file_hash=?',
+                             (identity, digest)).fetchone() if has_posts(db) else None
+        else:
+            row = db.execute("SELECT file_path FROM media WHERE id=? AND media_type IN ('image','gif')",
+                             (identity,)).fetchone() if has_posts(db) else None
     if not row or not row[0]:
         return None
     path = absolute_path(row[0]).resolve()
@@ -113,7 +125,7 @@ def export_lines():
     with database() as db:
         if has_posts(db):
             for (key,) in db.execute("SELECT post_key FROM posts ORDER BY id"):
-                yield json.dumps(post_record(db, key), ensure_ascii=False) + "\n"
+                yield json.dumps(post_record(db, key, media_history=True), ensure_ascii=False) + "\n"
 
 
 def crawl_history():

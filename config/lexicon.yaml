@@ -1,0 +1,10 @@
+# Chỉ là phạm vi truy hồi do người dùng chọn, không phải nhãn đúng/sai hoặc quan điểm.
+version: 1
+mode: shadow
+groups: {}
+negative: []
+phrases: []
+abbreviations: {}
+# Không tải model tự động. Chỉ đường dẫn model embedding cục bộ đã chuẩn bị.
+embedding_model_path: null
+embedding_threshold: 0.5

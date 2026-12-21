@@ -86,16 +86,3 @@ def list_entities(db, kind=None, value=None, limit=200):
                         "LEFT JOIN comments c ON c.id=e.comment_id" + where + " ORDER BY e.id LIMIT ?",
                         (*params, max(1, min(int(limit), 10000))))
     return [as_dict(cursor, row) for row in cursor]
-
-
-def reused(db, min_posts=2):
-    result = {}
-    for kind, field in (("url", "urls"), ("domain", "domains"), ("phone", "phones")):
-        rows = db.execute("SELECT e.value_norm,count(DISTINCT coalesce(e.post_id,c.post_id)),"
-                          "group_concat(DISTINCT coalesce(e.post_id,c.post_id)) FROM entities e "
-                          "LEFT JOIN comments c ON c.id=e.comment_id WHERE e.entity_type=? "
-                          "GROUP BY e.value_norm HAVING count(DISTINCT coalesce(e.post_id,c.post_id))>=? "
-                          "ORDER BY 2 DESC,e.value_norm LIMIT 30", (kind, min_posts))
-        result[field] = [{"value": value, "posts": count, "post_ids": sorted(map(int, ids.split(",")))[:20]}
-                         for value, count, ids in rows]
-    return result

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nội dung &amp; cảnh báo · ContentLens</title>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('fbc-theme')||'light'}catch{}</script>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/material.css"><link rel="stylesheet" href="/components.css"><link rel="stylesheet" href="/workspaces.css">
+<link rel="stylesheet" href="/ai.css"><link rel="stylesheet" href="/media.css"><link rel="stylesheet" href="/review.css">
+<script type="module" src="/review.js"></script></head>
+<body><aside id="app-sidebar" class="sidebar"></aside>
+
+<main class="queue-workspace">
+<header class="page-header"><div><p class="page-eyebrow">Người duyệt là trung tâm</p><h1>Nội dung &amp; cảnh báo</h1><p class="page-sub">Quản lý bài viết, kết quả phân tích và kiểm duyệt trong một danh sách.</p></div><div class="page-actions"><a class="secondary-button" href="/posts/import">Nhập dữ liệu</a><button id="queue-refresh" class="icon-button" type="button" aria-label="Làm mới"><span data-icon="refresh"></span></button></div></header>
+<div id="connection-error" class="alert" role="alert" hidden>Không kết nối được máy chủ.</div>
+<div class="queue-toolbar">
+<select id="queue-status" aria-label="Trạng thái kiểm duyệt"><option value="">Tất cả kiểm duyệt</option><option value="reviewed">Đã kiểm duyệt</option><option value="unreviewed">Chưa kiểm duyệt</option></select>
+<select id="queue-level" aria-label="Mức độ"><option value="">Tất cả mức độ</option><option value="ALERT">Cảnh báo</option><option value="CONTEXT_REVIEW">Cần thêm bằng chứng</option><option value="NO_ALERT">Bình thường</option></select>
+<select id="queue-analysis" aria-label="Trạng thái phân tích"><option value="">Tất cả phân tích</option><option value="analysed">Đã phân tích</option><option value="unanalysed">Chưa phân tích</option></select>
+<select id="queue-source" aria-label="Lọc nguồn"><option value="">Tất cả nguồn</option></select>
+<label class="search-box"><span data-icon="search"></span><input id="queue-search" type="search" placeholder="Tìm nội dung hoặc tác giả…" aria-label="Tìm nội dung hoặc tác giả"></label>
+<button id="queue-reset" class="text-button" type="button">Xóa bộ lọc</button><span id="queue-total" class="muted" role="status">Đang tải…</span></div>
+<section class="panel queue-list-panel" aria-labelledby="queue-list-heading"><header class="section-head"><h2 id="queue-list-heading">Danh sách bài viết</h2><span class="muted">Mở từng bài để xem chi tiết</span></header>
+<div id="bulk-toolbar" class="content-bulk" hidden><span>Đã chọn <strong id="bulk-count">0</strong> bài</span><select id="bulk-profile" aria-label="Cấu hình AI cho bài đã chọn"><option value="">Theo cấu hình từng bước</option></select><button id="bulk-analyze" class="primary-button" type="button">Phân tích bài chưa xử lý</button><button id="bulk-export" class="secondary-button" type="button">Xuất dữ liệu</button><button id="bulk-clear" class="text-button" type="button">Bỏ chọn</button></div>
+<div class="content-table" role="table" aria-label="Danh sách bài viết"><div class="content-table-head" role="row"><label><input id="select-all-posts" type="checkbox" aria-label="Chọn các bài trên trang"></label><span role="columnheader">Nội dung</span><span role="columnheader">Nguồn</span><span role="columnheader" title="Mức độ từ phân tích AI; kết quả kiểm duyệt được lưu riêng.">Mức độ</span><span role="columnheader">Phân tích</span><span role="columnheader">Kiểm duyệt</span><span role="columnheader">Media</span><span role="columnheader" title="Số bình luận đã thu thập">Bình luận</span></div><div id="queue-list" role="rowgroup"></div></div>
+<footer class="queue-list-footer">
+<div class="queue-page-summary"><span id="queue-page-info" role="status"></span><span id="queue-page-count"></span></div>
+<label class="queue-page-size"><span>Số bài / trang</span><select id="queue-page-size" aria-label="Số bài mỗi trang"><option value="10">10</option><option value="20">20</option><option value="30">30</option><option value="50">50</option></select></label>
+<div class="queue-navigation"><button id="queue-prev" class="icon-button" type="button" aria-label="Trang trước"><span data-icon="chevronLeft"></span></button><nav id="queue-pages" aria-label="Chọn trang bài viết"></nav><button id="queue-next" class="icon-button" type="button" aria-label="Trang sau"><span data-icon="chevronRight"></span></button></div>
+</footer></section>
+<p id="queue-error" class="alert" role="alert" hidden></p>
+</main>
+<div id="toast" class="toast" role="status" hidden></div></body></html>

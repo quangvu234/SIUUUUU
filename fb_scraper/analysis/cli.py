@@ -16,6 +16,9 @@ def build_parser():
     item = commands.add_parser('history', help='xem lịch sử AI')
     item.add_argument('post', type=int)
     commands.add_parser('report', help='thống kê AI và dữ liệu đã thu thập')
+    item = commands.add_parser('similar', help='nhóm văn bản tương đồng, không suy luận về người đăng')
+    item.add_argument('--limit', type=int, default=200)
+    item.add_argument('--threshold', type=float, default=0.8)
     item = commands.add_parser('keywords', help='quản lý từ khóa tìm kiếm, không phải luật đánh giá')
     item.add_argument('--add')
     item.add_argument('--category', choices=sorted(store.CATEGORIES), default='OTHER')
@@ -33,6 +36,9 @@ def build_parser():
     return parser
 
 def dispatch(db, args):
+    if args.command == 'similar':
+        from fb_scraper.analysis.similarity import compare
+        return compare(db, args.limit, args.threshold)
     if args.command == 'keywords':
         store.ensure_defaults(db)
         if args.add:

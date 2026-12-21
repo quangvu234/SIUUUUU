@@ -107,8 +107,8 @@ def normalize(raw, segments, quotes):
         return raw, []
     if not isinstance(value, dict):
         return raw, []
-    allowed = {"intent": {"job_seeking", "recruitment", "investment", "warning_or_news", "other", "mixed_unknown"},
-               "suggested_label": {"scam", "legit", "uncertain"}}
+    allowed = {"intent": {"news", "opinion", "quotation", "satire", "call_to_action", "other", "mixed_unknown"},
+               "suggested_label": {"needs_verification", "no_claims", "insufficient_data"}}
     for key, options in allowed.items():
         item = value.get(key)
         if isinstance(item, str) and item.strip().lower() in options and item != item.strip().lower():
@@ -116,8 +116,10 @@ def normalize(raw, segments, quotes):
             changes.append(key + "_format")
     sources = {item["source_id"] for item in segments}
     identities = {item["quote_id"] for item in quotes}
-    if isinstance(value.get("evidence"), list):
-        for item in value["evidence"]:
+    for field in ("evidence", "claims"):
+        if not isinstance(value.get(field), list):
+            continue
+        for item in value[field]:
             if not isinstance(item, dict):
                 continue
             for key, options in (("source_id", sources), ("quote_id", identities)):

@@ -1,56 +1,62 @@
 <!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Thu thập · FB Collector</title><link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<title>Thu thập · ContentLens</title><link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('fbc-theme')||'light'}catch{}</script>
-<link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/redesign.css">
-<link rel="stylesheet" href="/material.css">
+
+<link rel="stylesheet" href="/material.css"><link rel="stylesheet" href="/components.css"><link rel="stylesheet" href="/workspaces.css">
 <link rel="stylesheet" href="/ai.css">
 <script type="module" src="/app.js"></script></head>
 <body><aside id="app-sidebar" class="sidebar"></aside><main>
-<header class="page-header"><div><h1>Thu thập dữ liệu</h1><p class="page-sub">Thiết lập nguồn, theo dõi lượt chạy và xem kết quả.</p></div><div class="page-actions" data-browser-controls></div></header>
-<div id="connection-error" class="alert" role="alert" hidden>Không kết nối được máy chủ. Kiểm tra cửa sổ terminal còn chạy rồi tải lại trang.</div><section class="summary-strip" aria-label="Dữ liệu đã lưu">
-<div><span data-icon="document"></span><strong id="stat-posts">—</strong><span>bài viết</span></div>
-<div><span data-icon="comment"></span><strong id="stat-comments">—</strong><span>bình luận</span></div>
-<div><span data-icon="image"></span><strong id="stat-images">—</strong><span>ảnh</span></div></section>
-<div class="collect-grid">
-<section class="panel source-panel"><form id="collect-form">
-<header class="section-head"><h2>Lượt thu thập mới</h2><select id="source-mode" name="mode" aria-label="Loại nguồn"><option value="auto">Tự nhận diện</option><option value="keyword">Từ khóa</option><option value="profile">Cá nhân</option><option value="page">Trang</option><option value="group">Nhóm</option></select></header>
-<fieldset class="analysis-choice crawler-choice"><legend>Công cụ thu thập · chọn một</legend><div class="analysis-choice-grid">
-<label><input type="radio" name="crawler" value="dom" checked><span><strong>Playwright · DOM</strong><small>Crawler hiện tại. Đọc trang bằng bộ trích xuất, không dùng token AI khi điều hướng.</small></span></label>
-<label><input type="radio" name="crawler" value="browser_use"><span><strong>Browser Use · AI</strong><small>AI điều hướng và đọc bài công khai qua Chrome. Dùng token FreeLLMAPI khi crawl.</small></span></label>
-</div><div id="browser-use-options" class="crawl-ai-options" hidden>
-<label for="browser-use-model">Model / profile điều khiển Browser Use</label><input id="browser-use-model" list="browser-use-models" value="auto:browser-agent" maxlength="150" spellcheck="false">
-<datalist id="browser-use-models"><option value="auto:browser-agent"><option value="auto"></datalist>
-<label for="browser-use-steps">Giới hạn bước AI / nguồn<input id="browser-use-steps" type="number" min="5" max="200" value="20"></label>
-<p class="muted">Chrome sẽ đưa tab thu thập ra trước. AI chọn đọc và lưu bài trên trang kết quả, cuộn để lấy thêm hoặc mở bài khi cần. Nhật ký hiển thị từng hành động. Thời gian chờ AI dùng cấu hình FreeLLMAPI đã lưu.</p>
-<p id="browser-use-status" class="muted" role="status"></p><div class="ai-actions"><a href="/analysis/ai">Cấu hình FreeLLMAPI</a><button id="browser-use-refresh" class="text-button" type="button">Kiểm tra cài đặt</button></div>
-</div></fieldset>
-<label class="field-label" for="sources">Nguồn thu thập</label><textarea id="sources" rows="3" maxlength="16000" required placeholder="việc làm online tại nhà&#10;https://www.facebook.com/ten.trang"></textarea>
+<header class="page-header"><div><p class="page-eyebrow">Thu thập dữ liệu</p><h1>Thu thập nội dung</h1><p class="page-sub">Tạo lượt thu thập và theo dõi tiến độ xử lý.</p></div><div class="page-actions" data-browser-controls></div></header>
+<nav class="workspace-tabs" aria-label="Chức năng thu thập"><a href="/" aria-current="page">Lượt thu thập</a><a href="/collect/sources">Nguồn theo dõi</a><a href="/collect/keywords">Từ khóa tìm kiếm</a><a href="/history">Lịch sử thu thập</a></nav>
+<div id="connection-error" class="alert" role="alert" hidden>Không kết nối được máy chủ. Hãy tải lại khi máy chủ sẵn sàng.</div>
+<div class="collect-grid"><section class="panel source-panel"><form id="collect-form"><header class="section-head"><h2>Tạo lượt thu thập</h2><button id="open-crawl-config" class="secondary-button" type="button" aria-haspopup="dialog" aria-controls="crawl-config-dialog"><span data-icon="settings"></span>Cấu hình</button></header>
+<div class="segmented-control" role="group" aria-label="Cách nhập nguồn"><button type="button" data-collect-kind="url" aria-pressed="true">Theo URL</button><button type="button" data-collect-kind="keyword" aria-pressed="false">Theo từ khóa</button></div><label class="field-label" for="sources">Nguồn thu thập</label><textarea id="sources" rows="3" maxlength="16000" required placeholder="URL trang, nhóm hoặc bài viết/video Facebook&#10;Mỗi dòng một URL"></textarea>
 <div class="source-meta"><span id="source-hint">Mỗi dòng một từ khóa hoặc URL</span><span id="source-count">0 nguồn</span></div>
-<div class="number-fields"><label class="field-label" for="max-posts">Bài / nguồn<input id="max-posts" type="number" min="1" max="500" value="20" required></label><div class="comment-limit-field"><label class="field-label" for="max-comments">Bình luận gốc / bài<input id="max-comments" type="number" min="0" max="5000" value="10" required aria-describedby="comments-help"></label><label class="option-inline"><input id="all-comments" type="checkbox">Tất cả bình luận</label><small id="comments-help" class="muted">0: không thu thập bình luận. Có kèm phản hồi.</small></div></div>
-<fieldset class="analysis-choice"><legend>Phân tích sau khi thu thập</legend><div class="analysis-choice-grid">
-<label><input type="checkbox" name="analysis_mode" value="ai" checked><span><strong>AI · FreeLLMAPI</strong><small>Phân tích nội dung và chữ OCR. Dùng model/profile bạn chọn bên dưới.</small></span></label>
-</div><p id="analysis-mode-help" class="muted" role="status">Bỏ chọn nếu chỉ muốn thu thập và phân tích AI sau.</p>
-<div id="crawl-ai-options" class="crawl-ai-options" hidden><label for="crawl-ai-model">Model hoặc profile cho lượt này</label>
-<div class="crawl-ai-model-row"><input id="crawl-ai-model" list="crawl-ai-models" value="auto" maxlength="150" spellcheck="false"><button id="crawl-ai-load-models" type="button" class="secondary-button">Tải danh sách model</button></div>
-<datalist id="crawl-ai-models"><option value="auto"><option value="auto:scam-fast"><option value="auto:scam-deep"></datalist>
-<p id="crawl-ai-model-status" class="muted" role="status">Chọn profile hoặc tải danh sách model từ FreeLLMAPI.</p></div>
-<a id="crawl-ai-config" href="/analysis/ai" hidden>Cấu hình FreeLLMAPI</a></fieldset>
-<details id="advanced-options" class="advanced-options"><summary>Tùy chọn nâng cao</summary><div class="advanced-fields"><label class="option-inline"><input id="recent-first" type="checkbox" checked>Ưu tiên bài mới nhất</label><p class="muted">Phản hồi được lấy kèm bình luận gốc.</p></div></details>
+<div class="crawl-config-summary"><p id="crawl-config-summary">Đang đọc cấu hình…</p><p id="crawl-config-summary-details" class="muted"></p><p id="crawl-config-state" class="muted" role="status" hidden></p></div>
 <div id="form-error" class="form-error" role="alert" hidden></div>
-<div class="form-actions"><label class="option-inline"><input id="ocr" type="checkbox" role="switch">Đọc chữ trong ảnh</label><button id="start-button" class="primary-button" type="submit" disabled><span data-icon="play"></span>Bắt đầu thu thập</button></div>
+<div class="form-actions"><button id="start-button" class="primary-button" type="submit" disabled><span data-icon="play"></span>Bắt đầu thu thập</button></div>
 </form></section>
-<section class="panel activity-panel"><header class="section-head"><h2>Tiến trình</h2><span id="job-badge" class="status-badge idle">Sẵn sàng</span></header><div class="activity-body">
+<section class="panel activity-panel"><header class="section-head"><h2>Tiến trình xử lý</h2><span id="job-badge" class="status-badge idle">Sẵn sàng</span></header><div class="activity-body">
 <h3 id="activity-title">Sẵn sàng thu thập</h3><p id="activity-description">Nhập nguồn để bắt đầu lượt mới.</p>
 <div class="progress-caption"><span id="progress-label">Nguồn đã xử lý</span><span id="progress-count">—</span></div><progress id="job-progress" value="0" max="1" aria-label="Tiến độ thu thập"></progress>
 <ol class="run-steps"><li id="step-connect">Kết nối</li><li id="step-collect">Thu thập</li><li id="step-save">Lưu dữ liệu</li><li id="step-analyze">Phân tích</li></ol>
-<a id="crawl-analysis-results" href="/analysis/results" hidden>Xem kết quả phân tích</a>
-<p id="current-source" class="current-source"></p><div class="activity-actions"><button id="toggle-logs" class="text-button" type="button" aria-expanded="false" aria-controls="job-logs">Xem nhật ký</button><button id="stop-button" class="danger-button" type="button" hidden>Dừng thu thập</button></div>
-<pre id="job-logs" class="log-console" hidden tabindex="0" aria-label="Nhật ký thu thập"></pre></div></section></div>
-<section id="results" class="panel results-panel"><header class="section-head"><h2>Bài viết đã lưu <span id="result-count" class="count-badge">—</span></h2><div class="page-actions"><a class="text-button" href="/posts">Xem tất cả</a><a class="secondary-button" href="/api/export" download="posts.jsonl"><span data-icon="download"></span>Xuất dữ liệu</a></div></header><div class="post-filters"><label class="search-box"><span data-icon="search"></span><input id="search-posts" type="search" placeholder="Tìm nội dung hoặc tác giả…" aria-label="Tìm bài viết"></label>
+<p class="mini-caption">Tổng dữ liệu đã lưu trong không gian làm việc</p><div class="collection-counts"><div><span>Bài viết</span><strong id="stat-posts">—</strong></div><div><span>Bình luận</span><strong id="stat-comments">—</strong></div><div><span>Ảnh</span><strong id="stat-images">—</strong></div></div>
+<a id="crawl-analysis-results" href="/posts" hidden>Xem kết quả phân tích</a><p id="current-source" class="current-source"></p><div class="activity-actions"><button id="toggle-logs" class="text-button" type="button" aria-expanded="false" aria-controls="job-logs">Xem nhật ký</button><button id="stop-button" class="danger-button" type="button" hidden>Dừng thu thập</button></div><pre id="job-logs" class="log-console" hidden tabindex="0" aria-label="Nhật ký thu thập"></pre></div></section></div>
+<section class="panel recent-runs"><header class="section-head"><h2>Các lượt thu thập</h2><a class="text-button" href="/history">Xem tất cả <span data-icon="chevronRight"></span></a></header><div class="table-wrap"><table><thead><tr><th>Lượt thu thập</th><th>Nguồn</th><th>Kết quả</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody id="recent-run-list"><tr><td colspan="5" class="muted">Đang tải lượt thu thập…</td></tr></tbody></table></div></section>
+<details class="collection-preview"><summary>Xem nhanh các bài đã lưu</summary><section id="results" class="panel results-panel"><header class="section-head"><h2>Bài viết đã lưu <span id="result-count" class="count-badge">—</span></h2><div class="page-actions"><a class="text-button" href="/posts">Xem tất cả</a><a class="secondary-button" href="/api/export" download="posts.jsonl"><span data-icon="download"></span>Xuất dữ liệu</a></div></header><div class="post-filters"><label class="search-box"><span data-icon="search"></span><input id="search-posts" type="search" placeholder="Tìm nội dung hoặc tác giả…" aria-label="Tìm bài viết"></label>
 <select id="source-filter" aria-label="Lọc nguồn"><option value="">Tất cả nguồn</option></select>
-<select id="level-filter" aria-label="Lọc mức rủi ro"><option value="">Mọi kết quả AI</option><option value="scam">Có dấu hiệu lừa đảo</option><option value="legit">Có vẻ hợp lệ</option><option value="uncertain">Chưa đủ thông tin</option><option value="UNASSESSED">Chưa phân tích AI</option><option value="stale">Cần phân tích lại</option></select></div><div class="post-table" role="table" aria-label="Bài viết đã lưu"><div class="post-table-head" role="row"><span role="columnheader">Bài viết</span><span role="columnheader">Nguồn</span><span role="columnheader">Kết quả phân tích</span><span role="columnheader">Bình luận</span></div><div id="post-list" role="rowgroup"></div></div>
+<select id="level-filter" aria-label="Lọc trạng thái bài viết"><option value="">Tất cả trạng thái</option><option value="ALERT">Cảnh báo</option><option value="CONTEXT_REVIEW">Cần thêm ngữ cảnh</option><option value="NO_ALERT">Bình thường</option><option value="UNASSESSED">Chưa phân tích</option></select></div><div class="post-table" role="table" aria-label="Bài viết đã lưu"><div class="post-table-head" role="row"><span role="columnheader">Bài viết</span><span role="columnheader">Nguồn</span><span role="columnheader">Kết quả phân tích</span><span role="columnheader">Bình luận</span></div><div id="post-list" role="rowgroup"></div></div>
 <div id="empty-results" class="empty-state" hidden><span data-icon="document"></span><h3>Chưa có bài viết</h3><p>Thêm nguồn và bắt đầu thu thập để xem kết quả.</p></div>
 <div id="pagination" class="pagination"><span id="page-label"></span><div><button id="previous-page" class="page-button" type="button" aria-label="Trang trước"><span data-icon="chevronLeft"></span></button><span id="page-number" class="current-page">1</span><button id="next-page" class="page-button" type="button" aria-label="Trang sau"><span data-icon="chevronRight"></span></button></div></div></section>
 <dialog id="post-dialog" aria-labelledby="detail-title"><header class="dialog-heading"><h2 id="detail-title">Chi tiết bài viết</h2><button id="close-dialog" class="close-button" type="button" aria-label="Đóng">×</button></header><div id="post-detail"></div></dialog>
-</main><div id="toast" class="toast" role="status" hidden></div></body></html>
+</details></main>
+<dialog id="crawl-config-dialog" class="crawl-config-dialog" aria-labelledby="crawl-config-title" aria-describedby="crawl-config-description">
+<form id="crawl-config-form" novalidate>
+<header class="crawl-config-header"><div><h2 id="crawl-config-title">Cấu hình thu thập</h2><p id="crawl-config-description" class="muted">Chọn cách thu thập và xử lý nội dung cho lượt tiếp theo.</p></div><button id="close-crawl-config" class="icon-button" type="button" aria-label="Đóng cấu hình"><span data-icon="x"></span></button></header>
+<div class="crawl-config-body">
+<fieldset class="analysis-choice crawl-config-scope"><legend>Phạm vi thu thập</legend><label class="field-label" for="source-mode">Loại nguồn</label><select id="source-mode" name="mode" aria-label="Loại nguồn"><option value="auto">Tự nhận diện URL</option><option value="keyword">Từ khóa</option><option value="profile">Cá nhân</option><option value="page">Trang</option><option value="group">Nhóm</option></select><div class="number-fields"><label class="field-label" for="max-posts">Bài / nguồn<input id="max-posts" type="number" min="1" max="500" value="20" required></label><div class="comment-limit-field"><label class="field-label" for="max-comments">Bình luận gốc / bài<input id="max-comments" type="number" min="0" max="5000" value="10" required aria-describedby="comments-help"></label><label class="option-inline"><input id="all-comments" type="checkbox">Tất cả bình luận</label><small id="comments-help" class="muted">0: không thu thập bình luận. Có kèm phản hồi.</small></div></div>
+<label class="option-inline"><input id="recent-first" type="checkbox" checked>Ưu tiên bài mới nhất</label></fieldset>
+<fieldset class="analysis-choice crawler-choice"><legend>Công cụ thu thập · chọn một</legend><div class="analysis-choice-grid">
+<label><input type="radio" name="crawler" value="dom" checked><span><strong>Playwright · DOM</strong><small>Crawler hiện tại. Đọc trang bằng bộ trích xuất, không dùng token AI khi điều hướng.</small></span></label>
+<label><input type="radio" name="crawler" value="browser_use"><span><strong>Browser Use · AI</strong><small>AI điều hướng và đọc bài công khai qua Chrome. Dùng token của gateway đã cấu hình khi crawl.</small></span></label>
+</div><div id="browser-use-options" class="crawl-ai-options" hidden><label for="browser-use-profile">Cấu hình AI điều khiển trình duyệt</label><select id="browser-use-profile" aria-label="Cấu hình AI Browser Use"></select>
+<label for="browser-use-model">Model / profile điều khiển Browser Use</label><input id="browser-use-model" list="browser-use-models" value="auto:browser-agent" maxlength="150" spellcheck="false">
+<datalist id="browser-use-models"><option value="auto:browser-agent"><option value="auto"></datalist>
+<label for="browser-use-steps">Giới hạn bước AI / nguồn<input id="browser-use-steps" type="number" min="5" max="200" value="20"></label>
+<p class="muted">Chrome sẽ đưa tab thu thập ra trước. AI chọn đọc và lưu bài trên trang kết quả, cuộn để lấy thêm hoặc mở bài khi cần. Nhật ký hiển thị từng hành động. Thời gian chờ AI dùng cấu hình gateway đã lưu.</p>
+<p id="browser-use-status" class="muted" role="status"></p><div class="ai-actions"><a href="/analysis/ai#connection">Cấu hình AI</a><button id="browser-use-refresh" class="text-button" type="button">Kiểm tra cài đặt</button></div>
+</div></fieldset><fieldset class="analysis-choice"><legend>Trích xuất nội dung</legend><label class="option-inline"><input id="ocr" type="checkbox">Đọc chữ trong ảnh (OCR)</label><label class="option-inline"><input id="video-text" type="checkbox" checked>Trích văn bản từ video trước khi phân tích</label><p class="muted">Phiên âm lời nói tiếng Việt; giữ riêng caption và mốc thời gian của video. Tối đa 20 video/lượt, 512 MB và 30 phút/video. Nguồn không truy cập được sẽ được báo thiếu.</p><label class="option-inline"><input id="video-frame-ocr" type="checkbox">Kèm chữ xuất hiện trên khung hình (OCR, chậm hơn)</label></fieldset>
+<fieldset class="analysis-choice"><legend>Phân tích sau khi thu thập</legend><div class="analysis-choice-grid">
+<label><input type="checkbox" name="analysis_mode" value="ai" checked><span><strong>Phân tích AI</strong><small>Phân tích nội dung và chữ OCR. Dùng gateway và model bạn chọn.</small></span></label>
+</div><p id="analysis-mode-help" class="muted" role="status">Bỏ chọn nếu chỉ muốn thu thập và phân tích AI sau.</p>
+<div id="crawl-ai-options" class="crawl-ai-options" hidden><label for="crawl-ai-profile">Cấu hình kết nối AI</label><select id="crawl-ai-profile" aria-label="Cấu hình AI sau thu thập"></select><label for="crawl-ai-model">Model hoặc profile cho lượt này</label>
+<div class="crawl-ai-model-row"><input id="crawl-ai-model" list="crawl-ai-models" value="auto" maxlength="150" spellcheck="false"><button id="crawl-ai-load-models" type="button" class="secondary-button">Tải danh sách model</button></div>
+<datalist id="crawl-ai-models"><option value="auto"><option value="auto:osint-fast"><option value="auto:osint-deep"></datalist>
+<p id="crawl-ai-model-status" class="muted" role="status">Chọn model hoặc tải danh sách từ gateway đã cấu hình.</p></div>
+<a id="crawl-ai-config" href="/ai-config" hidden>Cấu hình AI</a></fieldset>
+
+</div>
+<footer class="crawl-config-footer"><p class="muted">Lựa chọn được giữ khi đóng cửa sổ. Bấm Bắt đầu thu thập ở màn hình chính để chạy.</p><button id="apply-crawl-config" class="primary-button" type="submit">Áp dụng cấu hình</button></footer>
+</form></dialog>
+<div id="toast" class="toast" role="status" hidden></div></body></html>

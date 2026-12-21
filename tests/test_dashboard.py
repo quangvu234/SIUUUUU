@@ -2,7 +2,6 @@
 import unittest
 
 from fb_scraper.storage import database as storage
-from fb_scraper.web.api import analysis as analysis_api
 from fb_scraper.web.dashboard.service import dashboard
 from fb_scraper.web.dashboard.scope import Scope, timeline
 from tests.persistence_fixtures import PersistenceFixture
@@ -30,8 +29,6 @@ class DashboardTests(PersistenceFixture, unittest.TestCase):
             db.execute("""INSERT INTO post_hits(run_id,post_id,source_id,found_at,discovery_key,keyword_snapshot)
                        VALUES(1,1,1,'2026-12-01','source:a',NULL),(1,1,NULL,'2026-12-01','kw:abc','ABC'),
                        (2,1,1,'2026-12-01','source:a',NULL)""")
-            db.execute("""INSERT INTO risk_assessments(post_id,category,risk_score,risk_level,ruleset_hash,assessed_at)
-                       VALUES(1,'OTHER',10,'LOW','a','2026-12-01'),(1,'OTHER',90,'HIGH','b','2026-12-02')""")
             db.execute("INSERT INTO comments(id,post_id,comment_key) VALUES(1,1,'a'),(2,1,'b'),(3,2,'c')")
             db.execute("""INSERT INTO media(post_id,comment_id,media_type,metadata) VALUES
                        (1,NULL,'image','{"ocr":{"status":"empty"}}'),(NULL,1,'gif','{"ocr":{"status":"error"}}'),
@@ -44,8 +41,7 @@ class DashboardTests(PersistenceFixture, unittest.TestCase):
         self.assertEqual([item["posts"] for item in r["ranking"]], [1,1])
         self.assertEqual(r["timeline"][0]["posts"], 1)
         self.assertEqual(dashboard({**params, "origin": ["s:2"]})["metrics"]["posts"], 0)
-        with db:
-            db.execute("INSERT INTO labels(post_id,label,labeled_at) VALUES(1,'uncertain','2026-12-02')")
+        self.assertRetiredStorageAbsent(db)
         self.assertEqual(dashboard(params)["metrics"]["flagged"], 0)
 
     def test_long_range_keeps_empty_months_and_last_day(self):

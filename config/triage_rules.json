@@ -1,0 +1,8 @@
+{
+  "version": "content-triage-v1",
+  "priority_signals": ["incitement_violence"],
+  "require_explicit": true,
+  "require_endorsement": true,
+  "high_uncertainty_cap": "review",
+  "claims_only": "low"
+}

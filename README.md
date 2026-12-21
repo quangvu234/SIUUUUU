@@ -1,665 +1,216 @@
-# FB Collector
+# ContentLens
 
-Ứng dụng Python thu thập bài viết Facebook công khai, bình luận và ảnh, sau đó
-phân tích dấu hiệu lừa đảo tuyển dụng/đầu tư bằng AI qua FreeLLMAPI.
-Project dùng Playwright kết nối Chrome, SQLite để lưu dữ liệu và EasyOCR đọc
-chữ tiếng Việt/Anh trong ảnh.
+Ứng dụng thu thập nội dung Facebook công khai, đọc chữ trong ảnh và hỗ trợ con người duyệt cảnh báo nội dung. AI trích xuất các dấu hiệu và bằng chứng nguyên văn; người duyệt đánh giá cảnh báo.
 
-**Các lệnh PowerShell bên dưới đều chạy tại thư mục chứa `main.py`, ví dụ
-`fbbtl-main`.** Dùng trực tiếp Python trong `.venv`, không cần kích hoạt môi trường.
+Luồng phân tích mặc định hiện dùng **editorial-alert-v1** theo bộ tiêu chí T0–T5 / C1–C9: đối chiếu tiêu đề–thân bài, phân loại sắc thái, phân biệt lời trích dẫn/phản bác và xuất `ALERT / CONTEXT_REVIEW / NO_ALERT` cùng thứ tự duyệt P1–P3. Cảnh báo không phải kết luận sai sự thật hay vi phạm. Xem [cách triển khai và chuyển đổi](docs/EDITORIAL_IMPLEMENTATION.md).
 
-## Chạy nhanh
+## Giao diện Material 3
 
-Nếu đã cài môi trường và thư viện:
+Giao diện ContentLens dùng hệ màu ngữ nghĩa, nút và thẻ bo góc, thanh điều hướng thích ứng theo [Material 3](https://m3.material.io/). Desktop có thanh điều hướng mở rộng hoặc thu gọn; điện thoại dùng menu trượt, hỗ trợ bàn phím và giao diện sáng/tối.
 
-```powershell
-.\.venv\Scripts\python.exe main.py web
-```
+- **Tổng quan**: số liệu thực, công việc chờ xử lý, độ phủ phân tích theo ngày thu thập, chất lượng dữ liệu và hoạt động gần đây.
+- **Thu thập**: nhập URL/từ khóa, tùy chọn xử lý, theo dõi tiến độ và mở lịch sử từng lượt.
+- **Kho nội dung**: tìm kiếm, lọc trạng thái, xem nhanh, chọn tối đa 200 bài để xuất hoặc phân tích các bài còn thiếu kết quả trong lựa chọn.
+- **Hàng chờ duyệt**: ba vùng danh sách, nội dung gốc và bằng chứng AI; chọn đánh giá rồi lưu và chuyển bài tiếp theo. Mẫu đã kết luận rời hàng chờ mặc định.
+- **Cấu hình AI** (`/ai-config`): lưu nhiều kết nối 9Router, FreeLLMAPI hoặc API tương thích OpenAI. Mỗi kết nối có tên, Base URL, model và API key riêng; để trống key khi sửa sẽ giữ key của đúng cấu hình đó. Có thể chọn mặc định, kiểm tra kết nối và xóa cấu hình không còn dùng.
 
-Mở **[http://127.0.0.1:8765](http://127.0.0.1:8765)**.
-Giữ PowerShell mở; nhấn `Ctrl+C` tại đó để dừng server.
+Các màn hình dùng dữ liệu đã lưu, không thêm số liệu minh họa. Mở trang, lọc, đọc bằng chứng và duyệt không gọi model. Phân tích AI, thu thập và xử lý media vẫn là các thao tác riêng do người dùng bắt đầu.
 
-Để tự mở giao diện và Facebook trong Chrome của project:
+## Khởi động trên Windows
+
+Chạy tại thư mục chứa `main.py` bằng PowerShell.
 
 ```powershell
 .\.venv\Scripts\python.exe main.py web --open
 ```
 
-Có thể nhấp đúp **`start_ui.cmd`** để chạy tương đương. Nếu server đã chạy,
-lệnh `web --open` sẽ dùng lại server và mở tab giao diện, không khởi tạo database
-hoặc phân tích lại. `web` không có `--open` chỉ in địa chỉ và thoát khi đã có server.
-Nếu cổng bị ứng dụng khác chiếm, dùng `--port 8766` hoặc giải phóng cổng đó.
+Giao diện mặc định ở http://127.0.0.1:8765. Nếu server phiên bản cũ vẫn chạy, dừng bằng Ctrl+C trước khi khởi động phiên bản mới. `web --open` dùng lại server đang chạy nếu cổng đã được dùng bởi ứng dụng.
 
-## Chọn công cụ crawl
-
-Trang **Thu thập → Công cụ thu thập** cho chọn đúng một crawler:
-
-| Công cụ | Cách hoạt động |
-|---|---|
-| **Playwright · DOM** (mặc định) | Bộ trích xuất hiện có; không dùng token AI để điều hướng |
-| **Browser Use · AI** | Dùng model qua FreeLLMAPI để điều hướng, đọc bài và gọi công cụ lưu bài đã đối chiếu với trang thật |
-
-Cài thêm thư viện tùy chọn vào môi trường dự án:
+Môi trường hiện tại được kiểm thử bằng Python 3.13.6. Khi cài lần đầu, dùng Python 3.13 và các phiên bản thư viện được ghim trong requirements.
 
 ```powershell
-.\.venv\Scripts\python.exe -X utf8 -m pip install -r requirements-browser-use.txt
-```
-
-Tích hợp ghim **browser-use 0.13.11** để khớp Pydantic/Pillow/python-dotenv hiện tại.
-API của Browser Use 1.x khác 0.x; không tự nâng phiên bản khi chưa cập nhật adapter.
-Mã upstream: [browser-use/browser-use, bản 0.13.11](https://github.com/browser-use/browser-use/tree/0.13.11).
-
-1. Cấu hình Unified API key và Base URL ở **Phân tích → Phân tích AI**.
-2. Ở Thu thập, chọn **Browser Use · AI**, nhập model/profile điều khiển trình duyệt,
-   ví dụ `auto:browser-agent` nếu đã tạo profile này trong FreeLLMAPI.
-3. Chọn giới hạn bước AI trên mỗi nguồn (mặc định 20, tối đa 200), nhập nguồn và số bài.
-   Có thể bắt đầu với 3–5 bài; số bước và số bài là hai giới hạn khác nhau.
-4. Bật **AI · FreeLLMAPI** nếu muốn phân tích sau thu thập, rồi bấm bắt đầu.
-
-Model crawl độc lập với model phân tích. **Browser Use dùng token ngay khi crawl**,
-kể cả khi không bật phân tích bài sau thu thập. Nội dung DOM của trang được gửi
-tới model qua gateway; tùy chọn che liên hệ của phần phân tích không áp dụng cho bước crawl.
-Không dùng Browser Use Cloud và không cần key Browser Use riêng; adapter tắt telemetry,
-cloud sync, ảnh gửi model và lượt AI judge. Model cần trả đúng cấu trúc hành động của Browser Use.
-Hạn mức, khả năng của model và thay đổi giao diện Facebook vẫn có thể làm crawl thất bại.
-
-Luồng Browser Use dùng `Agent` thật để chọn hành động qua FreeLLMAPI:
-
-1. Playwright mở nguồn trong tab Chrome riêng và đưa tab thu thập ra trước.
-2. AI gọi `collect_visible_posts` để đọc các card tại nguồn và lưu từng bài được xác minh.
-3. AI gọi `scroll`, rồi đọc tiếp để lấy các bài mới. Nhật ký hiển thị từng thao tác.
-4. Chỉ mở permalink bằng `navigate` khi cần đọc riêng một bài. Không bắt buộc mở
-   mọi permalink trước khi lưu nội dung đã có trên feed.
-
-Bộ đọc ràng buộc bài với đúng nguồn và card: permalink phải có trong card, nội dung,
-tác giả, thời gian và ảnh phải khớp dữ liệu quan sát. Nhóm phải được xác minh công khai;
-kết quả được dùng lại trong cùng nguồn. Bài ẩn danh vẫn được nhận trong nhóm công khai.
-Không xác minh được thì bỏ qua và ghi lý do. Bộ đọc vẫn phụ thuộc DOM Facebook.
-Prompt/DOM/lịch sử gửi AI đã được thu gọn; request vượt **40 KB** bị chặn trước khi gửi.
-Giới hạn byte không bảo đảm phù hợp với mọi giới hạn token của nhà cung cấp.
-Thời gian chờ mỗi yêu cầu AI dùng đúng cấu hình FreeLLMAPI đã lưu (mặc định 90 giây),
-không tự ép xuống 40 giây làm cắt ngang chuỗi fallback của gateway.
-Không retry tại SDK; lỗi gateway/hạn mức/đầu vào quá lớn dừng lượt chạy, giữ bài đã lưu
-và không tiếp tục gửi các nguồn còn lại hay tự chạy phân tích AI sau đó.
-Sau khi mở nguồn, ứng dụng chờ nội dung bằng DOM tại máy tối đa khoảng 30 giây,
-trước khi khởi động SDK/gọi model. Chỉ có khung `role=main` rỗng chưa được coi là đã tải.
-Nếu trang trắng, còn tải, yêu cầu đăng nhập hoặc bị chặn, lượt chạy dừng với lý do cụ thể
-và không gửi thêm yêu cầu AI hay chuyển sang phân tích 0 bài. Sau mỗi thao tác, trang
-đang tải lại cũng được chờ tại máy trước lượt model tiếp theo. Bốn lần đọc không thu thêm bài sẽ kết thúc
-để tránh lặp vô hạn. Không báo thành công nếu chưa có thao tác thu thập.
-Không đọc được card chưa có nghĩa nguồn rỗng: agent được hướng dẫn kiểm tra permalink
-thật và mở riêng bài khi cần.
-Các khối `role=article` không có permalink hoặc bị ẩn không được dùng để chặn bước
-tìm card trong feed/message; bộ đọc tiếp tục các cách nhận diện còn lại.
-Bộ đọc bỏ qua hộp Thông báo/modal ẩn khi tìm permalink và đối chiếu bằng chứng.
-Schema bắt buộc đúng một hành
-động có công cụ; `action: []`/`action: [{}]` bị từ chối ngay ở lớp model để không đi
-vào cơ chế tự retry phản hồi rỗng của SDK. Không tự đoán hành động từ phần giải thích.
-Lỗi **503** từ nhà cung cấp vẫn cần đợi hoặc đổi model/profile trong FreeLLMAPI.
-Nếu ưu tiên tốc độ thu thập, chọn **Playwright · DOM**, rồi chọn AI ở bước phân tích.
-
-Browser Use kết nối cùng Chrome/hồ sơ đăng nhập đã được project kiểm tra. Agent chỉ
-thấy một tab riêng của lượt crawl qua relay CDP cục bộ; tab giao diện và các tab khác
-không được công bố cho agent và không bị bộ kiểm soát tên miền của SDK đóng.
-Tab thu thập được dùng lại cho agent; điều hướng dùng Playwright theo sự kiện `commit`,
-giống crawler DOM, để không phụ thuộc `DOMContentLoaded` của ứng dụng Facebook.
-Mở nguồn tối đa hai lượt, 30 giây/lượt; kết nối SDK có giới hạn 15 giây và thông báo
-tiến trình riêng. Các lỗi này dừng trước khi gọi AI. Tab tạm để xác minh nhóm hoặc
-đọc bình luận vẫn có thể xuất hiện trong lúc bổ sung dữ liệu và được đóng sau đó.
-Lỗi kết nối tạm thời như `ERR_INTERNET_DISCONNECTED`, `ERR_NETWORK_CHANGED` hoặc
-`ERR_CONNECTION_RESET` được thử lại một lần sau 1 giây. Nếu vẫn lỗi, giao diện giữ
-mã lỗi mạng cụ thể; thông báo không mặc định khẳng định đã thử hai lượt cho mọi lỗi.
-Trên Windows, worker dùng `PeekNamedPipe` để chờ lệnh Dừng và chỉ đọc khi có dữ liệu.
-Cách này tránh deadlock khi watchdog của Browser Use nạp `imageio`/NumPy trong lúc
-pipe điều khiển vẫn mở. Kiểm thử worker giữ pipe mở trong toàn bộ lượt thu thập,
-dùng Chrome và SDK thật với trang/model giả; không chỉ kiểm tra kết nối độc lập.
-Nếu báo Chrome không phản hồi đầy đủ khi kết nối CDP, đóng và mở lại cửa sổ Chrome
-của project rồi thử lại. Cổng CDP vẫn trả lời không có nghĩa mọi tab đều phản hồi;
-không cần xóa `fb_profile` hoặc dữ liệu đăng nhập để xử lý trường hợp này.
-Relay chỉ mở trên loopback với đường dẫn ngẫu nhiên và đóng cùng lượt xử lý nguồn.
-Agent chỉ
-được cấp các công cụ điều hướng/đọc, cuộn/chờ và mở rộng “Xem thêm”; không cấp nhập liệu, click
-tùy ý, chạy JavaScript tùy ý, đọc/ghi file hay upload. Công cụ lưu chỉ nhận bài đang mở
-đúng permalink hoặc card đã ràng buộc tại nguồn, đối chiếu nguyên văn và trạng thái công khai.
-Nhóm phải được xác minh công khai trước khi chạy agent.
-Bài lưu ngay qua pipeline chung; bình luận/reply, ảnh và OCR tiếp tục dùng các module
-hiện có. Vì vậy phần bổ sung này vẫn có thể bị ảnh hưởng khi DOM bình luận/ảnh thay đổi.
-Nếu không xác minh được dữ liệu, adapter bỏ qua hoặc báo lỗi, không tự bịa trường còn thiếu.
-`list_post_links` kích hoạt việc hiển thị link thời gian bị ẩn, chuẩn hóa permalink
-và giữ URL đầy đủ trong bộ nhớ agent. Nếu AI đọc cùng một danh sách link ba lần mà
-không có bài mới hoặc thay đổi danh sách, lượt xử lý nguồn dừng để hạn chế dùng token.
-
-Nút Dừng ngắt agent và giữ các bài đã lưu. Nếu sau 5 giây worker chưa phản hồi,
-server kết thúc cây tiến trình worker, dọn các tab do lượt crawl tạo và giải phóng
-khóa AI để có thể bắt đầu lượt mới. Chrome, tab khác và phiên đăng nhập được giữ.
-Khi lỗi hoặc hết giới hạn bước, không tự
-chuyển sang crawler khác. Lịch sử lưu công cụ, model crawl và giới hạn bước trong
-`crawl_runs.config`. Chọn Browser Use không tự đánh dấu bài “đã phân tích AI”; dấu đó
-chỉ xuất hiện khi thực sự có kết quả phân tích AI được lưu.
-
-## Chọn phân tích khi bắt đầu crawl
-
-Hệ thống **chỉ phân tích bằng AI**. Trang Thu thập có ô **AI · FreeLLMAPI**:
-
-- Bật: lưu bài, bình luận, ảnh/OCR rồi phân tích các bài thuộc lượt đó qua `post_hits.run_id`.
-- Tắt: chỉ thu thập và lưu; có thể mở Phân tích AI để phân tích sau.
-
-Chọn model/profile cho lượt này, ví dụ `auto`, `auto:scam-fast`, `auto:scam-deep`.
-Lựa chọn không thay cấu hình chung. Nút tải danh sách model chỉ đọc danh sách, không suy luận.
-Muốn bật AI cần lưu Unified API key trong **Phân tích → Phân tích AI** trước.
-
-Kết quả gồm nhận định **Có dấu hiệu lừa đảo / Có vẻ hợp lệ / Chưa đủ thông tin**,
-mục đích bài, lý do, trích dẫn bằng chứng và dữ kiện còn thiếu. Bài đã có kết quả
-hiện dấu **Đã phân tích bằng: AI**. Nội dung thay đổi sẽ hiện **Cần phân tích lại**;
-kết quả cũ vẫn được giữ trong lịch sử nhưng không tính vào cảnh báo hiện hành.
-
-Dashboard và Tổng quan chỉ thống kê kết quả AI mới nhất còn phù hợp với dữ liệu.
-Dashboard hiển thị đủ ba mức: **Cao** (AI thấy dấu hiệu lừa đảo), **Trung bình**
-(AI chưa chắc chắn/cần thêm thông tin), **Thấp** (AI nhận định có vẻ hợp lệ).
-Mỗi mức có số lượng, tối đa 5 bài xem trước và liên kết xem toàn bộ theo cùng bộ lọc ngày/nguồn.
-Mở bài hoặc xem bằng chứng chỉ đọc lịch sử đã lưu, không gọi model.
-Từ khóa tìm kiếm vẫn được dùng để thu thập; không có điểm 0–100, ngưỡng luật,
-bộ lọc dấu hiệu trước khi lưu hay thao tác duyệt/gán nhãn thủ công.
-
-AI nghỉ 15 giây giữa các yêu cầu mới, dùng cache khi đầu vào/cấu hình/model không đổi.
-Lỗi hạn mức, kết nối hoặc nhà cung cấp sẽ dừng gửi thêm bài và giữ dữ liệu đã lưu.
-Nút Dừng kết thúc trước bài tiếp theo; nếu worker treo quá 5 giây, server kết thúc
-riêng worker để có thể bắt đầu lượt mới. Kết quả chưa commit có thể chưa được lưu.
-
-## Phân tích bằng AI
-
-1. Chạy giao diện, mở **Phân tích → Phân tích AI** tại
-   [http://127.0.0.1:8765/analysis/ai](http://127.0.0.1:8765/analysis/ai).
-2. Nhập **Unified API key FreeLLMAPI**, Base URL và model/profile, rồi bấm **Lưu cấu hình**.
-   Để trống ô key khi chỉ đổi tùy chọn.
-3. Bấm **Kiểm tra kết nối** để đọc danh sách model, không tạo yêu cầu suy luận.
-4. Chọn bài đã thu thập hoặc dán văn bản. Bấm **Xem nội dung sẽ gửi** để kiểm tra
-   văn bản sau khi che thông tin liên hệ và giới hạn độ dài.
-5. Bấm **Phân tích bằng FreeLLMAPI**. Xem đề xuất, bằng chứng, dữ kiện còn thiếu;
-   mở bài để đối chiếu nội dung gốc và lịch sử phân tích.
-
-### Kết nối FreeLLMAPI
-
-Mở ứng dụng [FreeLLMAPI](https://github.com/tashfeenahmed/freellmapi) và cấu hình
-key của các nhà cung cấp trong đó. Trong FB Collector, điền các trường kết nối FreeLLMAPI:
-
-| Trường | Giá trị |
-|---|---|
-| OpenAI base URL | `http://127.0.0.1:31415/v1` (đối chiếu Keys → Unified API key của gateway) |
-| Unified API key | Bấm **Copy** trong FreeLLMAPI rồi dán trực tiếp vào ô key của FB Collector |
-| Model hoặc profile | `auto` dùng chuỗi dự phòng đã cấu hình; hoặc `auto:tên-profile` / ID model |
-
-Bấm **Lưu cấu hình → Kiểm tra kết nối**, rồi thử một bài. Kiểm tra kết nối chỉ gọi
-`GET /v1/models?available=true`, chưa xác minh được toàn bộ quá trình suy luận/JSON.
-Gateway phải tiếp tục mở khi phân tích. URL chỉ chấp nhận HTTP trên máy cục bộ,
-gồm cổng và `/v1`; không nhập đường dẫn `/chat/completions` vào ô base URL.
-
-Kết quả qua gateway lưu model yêu cầu và model/provider thực tế khi có
-header `X-Routed-Via`; cache được tách theo kết nối và cấu hình. JSON/bằng chứng vẫn
-được kiểm tra tại backend trước khi lưu. Nếu model không hỗ trợ JSON Schema hoặc
-trả sai bằng chứng, hãy chọn model khác trong gateway và chủ động thử lại.
-FreeLLMAPI dùng hạn mức của nhà cung cấp bạn bật, không tạo thêm token miễn phí.
-
-Project chỉ kết nối FreeLLMAPI. Cấu hình và hàng đợi cũ được chuyển sang `.ai-config.json`
-và `.ai-batch.json`, giữ Unified key, model/profile và tiến độ. Key Groq trực tiếp không được
-chuyển sang cấu hình mới. Bookmark `/analysis/groq` chuyển hướng sang `/analysis/ai`.
-Lịch sử AI cũ vẫn được giữ trong bảng `groq_assessments` để tương thích dữ liệu hiện có.
-
-Để phân tích toàn bộ database, bấm **Phân tích tất cả N bài viết**. Hàng đợi lấy tất cả
-bài tại thời điểm bắt đầu, kể cả bài cũ ngoài trang đang xem hoặc ngoài kết quả tìm kiếm;
-không giới hạn 50 bài. Danh sách chọn từng bài có **Trang trước / Trang sau**, 50 bài mỗi trang.
-
-Hàng đợi xử lý tuần tự, dùng cache và nghỉ mặc định 15 giây giữa các yêu cầu mới.
-Tiến độ hiển thị kết quả mới, cache, lỗi, bài còn chờ và token đã ghi nhận từ kết quả thành công
-(không phải tổng chi phí tài khoản; phản hồi lỗi vẫn có thể đã tiêu token).
-Đóng tab không dừng hàng đợi nếu server còn chạy. Bấm **Tạm dừng** để dừng sau yêu cầu hiện tại,
-**Tiếp tục** để xử lý phần còn lại. Tiến độ lưu tại `data/.ai-batch.json`, không chứa API key
-hoặc nội dung bài; sau khi khởi động lại server, hàng đợi chờ bạn bấm Tiếp tục.
-
-Lỗi 429 có `Retry-After` không quá 5 phút sẽ chờ rồi thử lại tối đa 3 lần cho bài hiện tại.
-Hạn mức chờ dài/không rõ, lỗi key, mất mạng, timeout hoặc lỗi upstream HTTP 5xx sẽ tạm dừng, giữ nguyên các bài chờ.
-Lỗi cấu trúc/bằng chứng ghi nhận ở bài tương ứng và tiếp tục bài khác. Khi hàng đợi đã dừng,
-bấm **Thử lại N bài lỗi** hoặc **Tiếp tục + thử lại N bài lỗi** nếu vẫn còn bài chờ.
-Chỉ bài lỗi được xếp lại cùng những bài còn chờ; giữ nguyên bài thành công trong lượt đó,
-kể cả khi prompt/model đã đổi. Không tự thử lại khi tải trang hoặc khởi động server.
-Nếu tạo lượt mới bằng Phân tích tất cả, cache chỉ áp dụng khi đầu vào/cấu hình/prompt khớp.
-Đổi phiên bản prompt có thể khiến lượt mới gọi lại API cho cả bài đã thành công.
-Có thể đổi cấu hình khi đã tạm dừng;
-các bài còn lại dùng cấu hình hiện tại, mỗi kết quả vẫn lưu model/cấu hình riêng.
-
-Key lưu ở `data/.ai-config.json`, được mã hóa bằng Windows DPAPI trên Windows
-(chỉ tài khoản Windows đã lưu mới giải mã được). Trên hệ khác, file có quyền `0600`
-và không mã hóa. Key không trả về trình duyệt, không ghi vào SQLite/snapshot/xuất JSONL.
-Thư mục `data/` được Git bỏ qua; không chia sẻ file cấu hình hoặc file `.env` có key.
-Cũng có thể dùng biến môi trường `FREELLMAPI_API_KEY`; key lưu qua giao diện được ưu tiên.
-**Xóa key đã lưu** chỉ xóa key trong file, không xóa biến môi trường.
-
-Khi bấm phân tích hoặc chọn AI rồi bắt đầu crawl, backend gửi văn bản tới FreeLLMAPI;
-với crawl, việc gửi bắt đầu sau khi đã lưu bài. Token được tính theo tài khoản của bạn.
-Chỉ mở trang hoặc chọn thu thập không phân tích sẽ không chạy AI phân tích bài. Cache tránh gọi lại
-cùng đầu vào/cấu hình; nút phân tích lại bằng API chủ động tạo yêu cầu mới.
-Kết quả của bài đã lưu nằm ở `groq_assessments`; văn bản dán thử chỉ được cache tạm
-trong RAM (tối đa 32 mục), mất khi dừng server. Mỗi kết quả lưu model, phiên bản/hash
-prompt, đầu vào đã xử lý, cấu hình và token usage. Dữ liệu dài có thể bị cắt và có cảnh báo.
-
-Đầu vào gồm nội dung bài, **chữ OCR đã có** trong ảnh bài và tùy chọn bình luận
-khớp URL tài khoản tác giả (gồm reply/chữ OCR của chúng). Không gửi ảnh gốc, bình luận
-người khác hoặc metadata nhãn từ tệp nhập. Tùy chọn che thông tin không loại bỏ mọi dữ liệu
-cá nhân (ví dụ tên nằm trong văn bản); luôn xem trước nếu nội dung nhạy cảm.
-AI hỗ trợ phân biệt bài tìm việc, tuyển dụng, đầu tư và cảnh báo; đề xuất vẫn có thể sai.
-Từ prompt `facebook-review-v3`, văn bản được chia thành các đoạn liên tục có mã `quote_id`.
-AI chọn `source_id` + `quote_id` từ danh sách trong request; backend lấy nguyên văn đoạn
-tương ứng trước khi lưu. Nội dung chỉ gửi một lần, không nhân đôi danh sách trích dẫn.
-Prompt giải thích đầy đủ 6 giá trị `intent`, schema cũng giới hạn enum; giá trị khác vẫn bị từ chối.
-Mã đoạn không tồn tại hoặc sai nguồn vẫn bị từ chối, không suy đoán hay bỏ qua bằng chứng lỗi.
-Phản hồi dạng trích dẫn trực tiếp vẫn được kiểm tra để tương thích model không tuân theo schema.
-Trích dẫn được đối chiếu sau khi chuẩn hóa Unicode/khoảng trắng và được lưu bằng
-đoạn gốc thực tế trong đầu vào. Khác nội dung, số tiền, dấu tiếng Việt hoặc sai nguồn
-vẫn bị từ chối; không dùng so khớp gần đúng để chấp nhận bằng chứng AI bịa ra.
-Từ prompt `facebook-review-v4`, backend chuẩn hóa tại máy những khác biệt định dạng
-không thay nghĩa: JSON bọc trong khối Markdown, chữ hoa/khoảng trắng ở enum và mã đã có.
-Không tự đoán intent lạ, không sửa số tiền/phủ định hay bỏ bằng chứng không khớp.
-Mặc định bật **Tự hiệu chỉnh phản hồi sai** trong Tùy chọn gửi dữ liệu: nếu phản hồi vẫn
-sai JSON/cấu trúc/bằng chứng, gửi thêm **tối đa một yêu cầu hiệu chỉnh** kèm dữ liệu nguồn
-và phản hồi trước (giới hạn 8.000 ký tự). Tối đa hai yêu cầu cho một lần phân tích mới;
-có thể tắt tùy chọn để chỉ dùng một yêu cầu. Hiệu chỉnh vẫn phải vượt đầy đủ kiểm tra.
-Không tự hiệu chỉnh lỗi mạng, key, timeout, phản hồi bị từ chối hoặc hết giới hạn token.
-Nếu vẫn không hợp lệ, không lưu kết quả và không tiếp tục gọi thêm API trong lượt đó.
-Kết quả lưu thông tin chuẩn hóa/hiệu chỉnh ở `config_snapshot.response_processing`,
-gồm số yêu cầu, model từng lượt và lỗi kiểm tra lượt đầu; không lưu phản hồi lỗi thô.
-Token của các lượt có số liệu được cộng vào kết quả và hàng đợi; giao diện báo nếu thiếu
-thống kê từ một lượt. Đây không phải tổng chi phí của tài khoản.
-
-Tích hợp dùng thư viện chuẩn, không cần cài thêm SDK; gateway dùng HTTP trên máy cục bộ.
-Lỗi xác thực, giới hạn 429 và timeout được hiển thị để bạn xử lý, không tự gửi lại yêu cầu.
-
-## Cài đặt lần đầu
-
-Môi trường đã kiểm thử: **Windows, PowerShell, Python 3.13 và Google Chrome**.
-Project dùng Chrome đã cài trên máy, không yêu cầu tải Chromium riêng.
-
-```powershell
-py -3.13 -m venv .venv
+python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-
-# Chỉ tạo .env khi chưa có, giữ nguyên cấu hình đang dùng.
-if (-not (Test-Path -LiteralPath .env)) {
-    Copy-Item -LiteralPath .env.example -Destination .env
-}
 ```
 
-Nếu không có lệnh `py`, dùng đường dẫn tới Python 3.13 đã cài để tạo môi trường.
-Các lần chạy sau dùng `.\.venv\Scripts\python.exe` để tránh nhầm Python khác
-hoặc bí danh Microsoft Store của Windows.
+Cấu hình Chrome trong `.env` theo `.env.example`. Chrome của project dùng hồ sơ đăng nhập riêng `fb_profile`. Chỉ thu thập nội dung có quyền truy cập, dừng khi gặp đăng nhập, checkpoint hoặc CAPTCHA để người dùng xử lý.
 
-Cấu hình mặc định trong `.env.example`:
+## Media: ảnh, video và âm thanh
 
-```dotenv
-USE_SYSTEM_CHROME=0
-USE_LOCAL_BROWSER=1
-CHROME_USER_DATA_DIR=fb_profile
-CHROME_PROFILE_DIRECTORY=Default
-BROWSER_CDP_URL=http://127.0.0.1:9223
-OCR_MODEL_DIR=data/models/easyocr
+Mở **Media** ở thanh điều hướng (`/posts/media`). Thư viện dạng lưới có tìm kiếm, lọc loại và phân trang 24 tệp. Bấm media để mở bài viết chứa nó, kể cả media trong bình luận.
+
+Chọn **Phân tích ảnh / video**, tích media trong lưới hoặc tải tệp lên, chọn cấu hình kết nối và model hỗ trợ vision. Có thể tải danh sách model từ gateway, nhập ID riêng và thêm yêu cầu phân tích. Mỗi lượt tối đa 8 tệp; ảnh tối đa 25 MB. Ảnh được gửi dưới dạng hình ảnh; video lấy mẫu tối đa 12 khung kèm mốc thời gian và lời phiên âm đã có. Kết quả mô tả, chữ nhìn thấy, quan sát và giới hạn được lưu riêng trong `media_ai_analyses`, có model/provider/prompt/hash và lịch sử. Chỉ gọi API khi bấm bắt đầu phân tích; kết quả và đánh giá bài viết được giữ riêng.
+
+Mở **Trích xuất âm thanh và chữ trong video** để nhập tệp tối đa 512 MB,
+30 phút; bỏ trống ID bài để tạo bản ghi mới, hoặc nhập ID để gắn vào bài đang có.
+Chọn model phiên âm và ngôn ngữ; có thể bật OCR khung hình video. Cài phần mở rộng:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-media.txt
 ```
 
-Đường dẫn tương đối được tính từ thư mục project. Nếu Chrome nằm ở vị trí khác,
-thêm `CHROME_EXECUTABLE` trỏ tới `chrome.exe`.
-Biến môi trường của tiến trình được ưu tiên hơn `.env`; `.env` cạnh `main.py`
-được ưu tiên hơn `.venv/.env`.
+Phiên âm chạy cục bộ bằng faster-whisper trên CPU; lần dùng đầu tải model vào
+`data/models/whisper/`. PyAV đi kèm thư viện FFmpeg nên không cần cài `ffmpeg.exe`.
+Model Base đã được chuẩn bị trong môi trường phát triển hiện tại. Tệp gốc và tệp dẫn
+xuất nằm trong `data/osint/media/`; ảnh nhập nằm trong `data/osint/images/`. Database hiện dùng schema v16 và tự sao lưu trước migration.
 
-`requirements.txt` khai báo Playwright, Pydantic, python-dotenv, EasyOCR, OpenCV,
-NumPy, Pillow và PyTorch. Các thư viện phụ được pip cài tự động.
+Bấm mốc thời gian để phát lại lời thoại. Khi xử lý xong, chọn **Phân tích và kiểm chứng AI**
+để dùng lời phiên âm/OCR làm nguồn đầu vào; phiên âm không tự gọi gateway AI.
+Mỗi lần xử lý giữ một phiên bản riêng; lần lỗi/dừng không thay kết quả hoàn tất trước đó.
+Trích dẫn AI giữ ID phiên bản và mốc thời gian để nghe/xem lại từ chi tiết tuyên bố.
 
-## Đăng nhập Facebook và dùng giao diện
+Khi thu thập, bật **Lấy văn bản từ video** để tải video công khai truy cập được,
+phiên âm và tùy chọn OCR khung hình trước khi gọi AI. Hỗ trợ tệp trực tiếp và
+DASH tĩnh không mã hóa; giữ nguyên caption và báo thiếu nếu không đọc được media.
+Trong **Theo URL**, dán permalink để chỉ thu thập bài/video đó.
+OCR video lấy mẫu tối đa
+120 khung hình, không mô tả toàn bộ cảnh/hành động. Chỉ nhận dạng track âm thanh đầu tiên;
+chưa tách người nói. Phiên âm và OCR có thể sai, cần nghe/xem lại trước khi xác minh.
+Codec gốc phụ thuộc trình duyệt; video có âm thanh cung cấp thêm bản WAV để nghe lại.
+Xem [thiết kế và vận hành media](docs/MEDIA_WORKFLOW.md).
 
-1. Chạy `web --open` hoặc bấm **Mở Chrome** trên giao diện.
-2. Đăng nhập Facebook trong Chrome của project nếu cần.
-3. Nhập mỗi từ khóa hoặc URL Facebook trên một dòng. **Tự nhận diện** cho phép
-   trộn từ khóa, URL cá nhân/Trang và URL nhóm.
-4. Chọn số bài tối đa mỗi nguồn và số bình luận gốc mỗi bài, hoặc tích **Tất cả bình luận**.
-5. Bật **Đọc chữ trong ảnh (OCR)** nếu cần, rồi bấm **Bắt đầu thu thập**.
-6. Mở **Bài viết** để lọc theo nội dung, tác giả, nguồn hoặc mức rủi ro.
-   Chọn một bài rồi chuyển giữa các tab **Nội dung**, **Bình luận**, **Ảnh & OCR**.
+## Quy trình sử dụng
 
-Giao diện có năm trang dùng chung thanh điều hướng.
+Ở trang **Thu thập**, nhập URL/từ khóa rồi bấm **Cấu hình** để mở modal.
+Các nhóm gồm phạm vi bài/bình luận, công cụ Playwright hoặc Browser Use,
+trích chữ ảnh/lời nói và chữ trong video, phân tích AI và kết nối/model cho lượt.
+Đóng cửa sổ hoặc bấm **Áp dụng cấu hình** giữ lựa chọn trong trang hiện tại;
+chỉ **Bắt đầu thu thập** mới chạy tác vụ. Khi đang chạy, modal chỉ cho xem.
 
-Giao diện dùng hệ màu, phân cấp chữ và thành phần theo định hướng
-[Google Material Design 3](https://m3.material.io/). Trên điện thoại, năm mục chính
-chuyển thành thanh điều hướng phía dưới. Bấm Phân tích để xổ menu con theo
-chiều dọc ngay trong thanh điều hướng, đẩy các mục phía sau xuống. Menu con
-không có khung cuộn riêng: toàn bộ thanh menu bên trái cuộn độc lập với nội dung
-bên phải. Bấm lại Phân tích hoặc nhấn Escape trong menu để thu gọn.
-Trên máy tính, trạng thái mở và vị trí cuộn của menu được giữ khi chuyển chức năng
-trong cùng tab trình duyệt. Trên điện thoại, menu đóng sau khi chọn trang để hiện nội dung.
-Nút đổi giao diện sáng/tối nằm trên tiêu đề trang khi dùng điện thoại.
-Bạn có thể dùng phím Tab để đi qua các điều khiển, liên kết bỏ qua menu để đến
-nội dung, và Escape để đóng menu Phân tích.
 
-Trang **Quản lý từ khóa** có tìm kiếm không dấu, lọc theo nhóm/trạng thái và
-phân trang 10 từ khóa. Các tùy chọn thu thập nâng cao được thu gọn mặc định.
-Trang **Kết quả phân tích** lọc theo nhận định AI, bài chưa phân tích hoặc kết quả đã cũ.
+Phân tích hiện dùng bộ tiêu chí **T0–T5 / C1–C9**, đối chiếu tiêu đề với phần
+thân và giữ riêng sắc thái, lời trích dẫn và tính xác thực. Xem
+[luồng hiện hành](docs/EDITORIAL_IMPLEMENTATION.md). Tài liệu
+[hai trục](docs/TWO_AXIS_ANALYSIS.md) mô tả chế độ cũ phục vụ đọc lại lịch sử.
+Ứng dụng không tự phân tích lại toàn bộ dữ liệu khi đổi tiêu chí.
 
-| Trang | Chức năng |
+Nền tảng P0 dùng schema v16: raw JSON nén theo ngày ngoài DB, ảnh lưu theo hash, dấu vân tay
+văn bản/ảnh/audio/video, bằng chứng media có timestamp/bbox khi có dữ liệu định vị,
+và lưu phiên bản đầu vào phân tích. Kho tài liệu KB/RAG đã được gỡ khỏi giao diện, API
+và luồng phân tích mới. Gate chất lượng tối thiểu áp dụng cho lượt AI tự động, không gán nhãn đúng/sai. Xem [phạm vi P0](docs/FOUNDATION_P0.md).
+
+Tạo tập chờ gán nhãn từ dữ liệu thật bằng `main.py foundation sample --count 200 --output data/evaluation/pending.jsonl`.
+Không tự điền nhãn hay báo độ chính xác khi chưa có người duyệt; dữ liệu chưa đủ
+thì manifest ghi số mẫu còn thiếu. Xem [đối chiếu ba tài liệu và điều kiện nghiệm thu](docs/ROADMAP_EXECUTION.md)
+để biết phần đã triển khai và phần còn chờ tập vàng/provider thật. `foundation baseline`
+tạo báo cáo một lệnh; `foundation sample-media` tạo tập media chờ chú giải, không tự điền nhãn.
+
+1. Vào **Cấu hình AI**, bấm **Thêm cấu hình**, nhập tên, API key, Base URL và model. Có thể tạo nhiều cấu hình cùng nhà cung cấp với các key khác nhau. 9Router cục bộ dùng `http://127.0.0.1:20128/v1`; nhập ID model hoặc tên combo thực tế và bấm **Kiểm tra kết nối** để tải danh sách model. Xem [hướng dẫn 9Router](docs/NINEROUTER.md). Ứng dụng không tự tạo model, combo hoặc profile trong gateway.
+2. Vào **Thu thập**, nhập URL công khai hoặc từ khóa chủ đề. Chọn Playwright hoặc Browser Use, giới hạn bài, bình luận và OCR. Browser Use cần model điều khiển riêng và dùng token kể cả khi tắt phân tích sau thu thập.
+3. Có thể nhập file JSON, JSONL, CSV hoặc SQLite ở **Bài viết → Nhập dữ liệu**. Nhập file không tự gọi AI.
+4. Chọn bài để **Phân tích AI**, hoặc mở **Phân tích theo lượt thu thập** để xử lý bài chưa có kết quả theo tiêu chí hiện hành. Bài chỉ có kết quả v3/hai trục được tính là chưa phân tích theo bộ mới; bài đã có editorial được bỏ qua. Xem trước tiêu đề, nội dung, OCR và phần bình luận tác giả theo cấu hình. Thông tin liên hệ được che theo lựa chọn.
+5. AI trả **ALERT / CONTEXT_REVIEW / NO_ALERT**, ưu tiên **P1 / P2 / P3 / NONE**, đối tượng, nhãn C1–C9, đối chiếu tiêu đề–thân bài và các khẳng định cần kiểm chứng. Cảnh báo sắc thái không đồng nghĩa sai sự thật, vi phạm hoặc mức nguy hiểm của tác giả. Tên được nhắc đơn thuần không tạo cảnh báo.
+6. Trong **Hàng chờ duyệt**, kiểm tra nội dung và bằng chứng, chọn **Chính xác / Cần thêm bằng chứng / Không chính xác**, rồi lưu đánh giá.
+7. Xem Dashboard, xuất báo cáo hoặc mở **Nội dung tương đồng** để đọc các bản sao. Tương đồng văn bản không chứng minh có sự phối hợp giữa người đăng.
+
+Kho KB/RAG đã gỡ; phiên bản này không tự tìm kiếm web hay gọi dịch vụ kiểm chứng bên ngoài. Bộ nhãn không xếp loại tác giả theo quan điểm chính trị.
+
+Key được lưu riêng theo gateway và bảo vệ bằng Windows DPAPI. Có thể dùng
+`NINEROUTER_API_KEY` hoặc `FREELLMAPI_API_KEY` trong `.env`, tương ứng với gateway
+đã chọn trên giao diện. Key không được trả lại trình duyệt.
+
+## Dữ liệu riêng cho phiên bản mới
+
+| Vị trí | Nội dung |
 | --- | --- |
-| [Dashboard](http://127.0.0.1:8765/dashboard) | Thống kê theo ngày thu thập và nguồn, xem cảnh báo và bằng chứng AI, theo dõi OCR và xuất báo cáo CSV |
-| [Thu thập](http://127.0.0.1:8765/) | Thiết lập nguồn, giới hạn, OCR; theo dõi tiến độ, mở nhật ký và dừng lượt chạy |
-| [Bài viết](http://127.0.0.1:8765/posts) | Tìm kiếm, lọc nguồn/nhận định AI, phân trang và xem chi tiết cạnh danh sách |
-| [Phân tích](http://127.0.0.1:8765/analysis) | Mở rộng mục **Phân tích** trên thanh menu để chọn Tổng quan, Kết quả phân tích và các trang chức năng riêng |
-| [Lịch sử](http://127.0.0.1:8765/history) | Lọc lượt chạy theo nguồn, trạng thái, thời gian; xem kết quả, cấu hình và lỗi đã lưu |
+| `data/osint/osint.db` | Database của OSINT Workspace |
+| `data/osint/images/` | Ảnh của các lượt thu thập mới |
+| `data/osint/*.jsonl` | Snapshot xuất từ database mới |
+| `data/osint/.ai-config.json` | Cấu hình gateway mới, key bảo vệ bằng Windows DPAPI |
+| `data/models/easyocr/` | Bộ model OCR dùng chung để tránh tải lại |
+| `fb_profile/` | Hồ sơ Chrome hiện có |
 
-Danh sách chỉ hiển thị trích đoạn ngắn; nội dung đầy đủ nằm trong khung chi tiết.
-Bấm mục **Phân tích** trên menu bên trái để mở hoặc thu gọn các menu con.
-Chọn trực tiếp chức năng cần dùng. Mỗi trang có hướng dẫn riêng và mục đang xem được đánh dấu trên menu.
-Các tùy chọn thu thập nâng cao và thống kê chi tiết được thu gọn mặc định.
-Trên điện thoại, điều hướng nằm ở cạnh dưới; chọn bài để mở khung chi tiết.
+Database `data/posts.db`, ảnh, bản sao lưu và cấu hình cũ được giữ nguyên. Dữ liệu cũ không tự nhập hoặc đổi nhãn. Có thể chủ động nhập bài cũ qua Nhập dữ liệu rồi phân tích lại bằng hợp đồng mới. Trong lần chuyển đổi này, cấu hình kết nối FreeLLMAPI hiện có được sao chép sang vùng mới để tiếp tục dùng, file cũ được giữ nguyên. Với bản cài đặt mới, nhập key trên giao diện hoặc đặt `FREELLMAPI_API_KEY` trong `.env`.
 
-Nút **Dừng thu thập** yêu cầu kết thúc tác vụ và lưu kết quả đã có. Nếu worker bị
-treo, server tự kết thúc riêng worker sau thời gian chờ 5 giây; giao diện cập nhật
-**Đã dừng** và mở lại nút Bắt đầu. Các bản ghi đã commit trong SQLite được giữ;
-file xuất JSONL có thể chưa cập nhật hết nếu phải kết thúc cưỡng bức.
-Giao diện chạy một lượt tại một thời điểm. Lịch sử lượt cào lưu trong database;
-nhật ký chi tiết nằm tại `data/logs/scraper.log`.
+Schema v16 có 27 bảng đang dùng, bổ sung lịch sử phân tích media độc lập. Migration v16 chỉ thêm bảng/index khi nâng từ v15 và tạo bản sao `osint.before-v16-*.db`. Migration v15 trước đó gỡ các bảng của bộ chấm điểm luật, KB/RAG và xác minh khẳng định đã ngừng sử dụng. Bài viết, bình luận, media, kết quả AI và đánh giá cảnh báo được giữ nguyên. Xem [toàn bộ tệp, hàm và chức năng](docs/PROJECT_INVENTORY.md), [schema hiện tại](docs/DATABASE_SCHEMA.md).
 
-Chrome dùng hồ sơ riêng `fb_profile/Default` để giữ phiên Facebook.
-Không cần đăng nhập Google hoặc bật đồng bộ Chrome. Khi phiên hết hạn hoặc
-Facebook yêu cầu xác minh, đăng nhập/xác minh trực tiếp rồi chạy lại.
+Đánh giá cảnh báo gắn với kết quả AI mới nhất và phiên bản dữ liệu; hệ thống ngăn hai tab ghi đè đánh giá của nhau. Chức năng Xác minh khẳng định đã được gỡ cả giao diện và mã xử lý. Các bản ghi thuộc chức năng đã gỡ được lưu trong bản sao database trước migration v15.
 
-Mở riêng Chrome:
-
-```powershell
-.\.venv\Scripts\python.exe main.py browser --open
-```
-
-Các tab do collector tạo được đóng khi xử lý xong; Chrome được giữ lại.
-Ở cả chế độ DOM và Browser Use, collector kết nối qua relay CDP cục bộ và chỉ
-quản lý các tab do lượt thu thập tạo. Vì vậy một tab Facebook/giao diện đang mở
-không còn buộc Playwright phải khởi tạo lại tab đó trước khi bắt đầu crawl.
-Các tab cũ, nội dung đang nhập và phiên đăng nhập được giữ nguyên; khi dừng/lỗi,
-relay chỉ dọn các tab của lượt thu thập. Chế độ `web --open` vẫn dùng kết nối
-thông thường để tìm và dùng lại tab giao diện đã mở.
-Không chạy đồng thời nhiều collector trên cùng hồ sơ.
-
-Mở [giao diện cục bộ](http://127.0.0.1:8765/) sau khi khởi động để xem các trang.
-Database, dữ liệu thu thập, ảnh chụp màn hình có dữ liệu thật, profile Chrome và
-file `.env` được giữ cục bộ, không đưa vào Git. Repository có `.env.example`
-và dữ liệu tổng hợp trong `tests/fixtures/` để thiết lập và kiểm thử.
-
-## Thu thập bằng CLI
-
-### Tìm bài theo từ khóa
-
-```powershell
-.\.venv\Scripts\python.exe main.py posts --keyword "việc làm online tại nhà" --max-posts 5 --comments 10
-```
-
-Có thể lặp `--keyword` để tìm nhiều từ khóa. `--max-posts` áp dụng cho mỗi nguồn.
-Nhập tiếng Việt bình thường; chương trình tự mã hóa từ khóa trong URL.
-
-| Tùy chọn | Tác dụng |
-| --- | --- |
-| `--recent` | Yêu cầu Facebook ưu tiên bài mới trong tìm kiếm |
-| `--ocr` | Đọc chữ trong ảnh bài viết |
-| `--gpu` | Yêu cầu dùng GPU cho OCR khi môi trường hỗ trợ |
-
-Khi xây tập dữ liệu đánh giá, cần cả mẫu bình thường và mẫu có dấu hiệu.
-### Thu thập cá nhân, Trang và nhóm
-
-Thay URL minh họa bằng nguồn thực tế:
-
-```powershell
-# Chỉ lấy thông tin giới thiệu.
-.\.venv\Scripts\python.exe main.py entity "https://www.facebook.com/ten.tai.khoan" --type profile --info-only
-
-# Thu thập một Trang.
-.\.venv\Scripts\python.exe main.py entity "https://www.facebook.com/ten.trang" --type page --max-posts 5 --comments 10
-
-# Thu thập nhóm công khai.
-.\.venv\Scripts\python.exe main.py entity "https://www.facebook.com/groups/ID_NHOM" --type group --max-posts 5 --comments 10
-```
-
-Có thể truyền nhiều URL cùng loại. `--info-only` hoặc `--max-posts 0` chỉ lấy
-thông tin nguồn. Nhóm phải được xác định là công khai; bài cá nhân cần có nhãn
-chia sẻ công khai để collector thu thập.
-
-### Tìm cá nhân/nhóm theo từ khóa
-
-```powershell
-.\.venv\Scripts\python.exe main.py search "Python Việt Nam" --type group --max-results 10
-```
-
-`search` tìm URL và đọc thông tin giới thiệu; dùng `posts` để tìm nội dung bài.
-`--type` của `search` nhận `profile`, `group` hoặc `both`.
-
-### Bình luận và phản hồi
-
-`--comments 10` yêu cầu **10 bình luận gốc** mỗi bài. Phản hồi được lấy kèm,
-tối đa 20 phản hồi mỗi luồng, không tính vào giới hạn bình luận gốc.
-
-Tích **Tất cả bình luận** cạnh ô số lượng trên trang Thu thập để bỏ giới hạn này,
-bao gồm cả phản hồi. Tùy chọn cũng có ở thu thập theo từ khóa và nguồn theo dõi.
-Ô số lượng tạm vô hiệu hóa khi chọn tất cả; bỏ tích sẽ khôi phục số đã nhập.
-CLI `posts`, `entity`, `monitor` dùng cờ `--all-comments`, ví dụ:
-
-```powershell
-.\.venv\Scripts\python.exe main.py posts --keyword "việc làm online tại nhà" --max-posts 5 --all-comments
-```
-
-Chế độ tất cả không giới hạn số bình luận gốc hoặc 20 phản hồi/luồng; tiếp tục đọc
-đến khi nhiều lượt liên tiếp không nhận thêm bình luận. Có thể bấm Dừng bất cứ lúc nào.
-Lịch sử lưu lựa chọn `all_comments`; metadata bài lưu `comments_requested_all`.
-Chỉ ghi trạng thái đầy đủ khi dữ liệu thu được đủ đối chiếu, không coi việc hết nút tải là đã có mọi bình luận.
-
-Bộ đọc chọn **Tất cả bình luận** khi có menu, tải thêm và cuộn vùng hội thoại.
-Facebook có thể không hiển thị toàn bộ bình luận; số tổng có thể gồm phản hồi
-hoặc nội dung không truy cập được.
-
-Trạng thái và lý do thiếu được lưu để phân biệt đạt giới hạn, chưa đầy đủ,
-không truy cập được hoặc thiếu permalink. Thu lại cùng ID cập nhật bản ghi;
-bình luận cũ được giữ nên tổng tích lũy có thể lớn hơn giới hạn một lượt.
-
-## OCR tiếng Việt và tiếng Anh
-
-Chuẩn bị model sau khi cài thư viện:
-
-```powershell
-.\.venv\Scripts\python.exe main.py ocr --prepare
-.\.venv\Scripts\python.exe main.py ocr --check
-```
-
-`--prepare` tải và thử nạp model. `--check` kiểm tra sự hiện diện của thư viện
-và liệt kê model đã có, không tải model.
-
-Model mặc định nằm tại `data/models/easyocr`, đổi bằng `OCR_MODEL_DIR`.
-Lần tải đầu cần Internet; những lần đọc sau dùng model cục bộ.
-OCR chạy trên CPU mặc định; GPU là tùy chọn.
-
-Khi bật OCR trong giao diện, nhật ký hiển thị lần lượt bước nạp thư viện/model,
-OCR sẵn sàng và kết nối Chrome trước khi bắt đầu đọc nguồn. Có thể chạy
-`ocr --prepare` trước để hoàn tất tải model ngay từ bước thiết lập.
-
-```powershell
-# Đọc một ảnh, chỉ in kết quả, không thêm ảnh vào database.
-.\.venv\Scripts\python.exe main.py ocr --image ".\anh_can_doc.png"
-
-# OCR ảnh đã tải, lưu SQLite/JSONL và phân tích lại bài bị ảnh hưởng.
-.\.venv\Scripts\python.exe main.py ocr --pending
-
-# Giới hạn theo khóa Facebook của bài.
-.\.venv\Scripts\python.exe main.py ocr --pending --post POST_KEY
-
-# Đọc lại cả ảnh đã xử lý.
-.\.venv\Scripts\python.exe main.py ocr --pending --force
-```
-
-Thay `POST_KEY` bằng khóa bài thực tế. `--post` và `--force` chỉ dùng với
-`--pending`. Lệnh này xử lý file ảnh đã tải, không tự tải media chỉ có URL.
-
-Kết quả gồm chữ, URL, số điện thoại, độ tin cậy, hash ảnh, phiên bản và trạng thái
-`ok` / `empty` / `error`. Ảnh lỗi không xóa kết quả OCR cũ và được thử lại
-trong lần chạy sau. Ảnh đã xử lý với cùng nội dung/cấu hình được bỏ qua nếu không
-dùng `--force`.
-
-Bộ đọc hỗ trợ đường dẫn tiếng Việt trên Windows, chiều ảnh EXIF, ảnh trong suốt,
-phóng to ảnh nhỏ và tăng tương phản. Chữ nhỏ, ảnh mờ hoặc nền phức tạp vẫn có thể
-đọc sai. Độ tin cậy OCR không phải độ chính xác của kết luận lừa đảo.
-
-## Phân tích dấu hiệu lừa đảo
-
-Đọc nội dung bài, OCR ảnh và tùy chọn bình luận/ảnh của tác giả đã xác minh;
-che thông tin liên hệ theo cấu hình rồi gửi các đoạn có mã nguồn tới FreeLLMAPI.
-Backend kiểm tra cấu trúc JSON và đối chiếu từng trích dẫn trước khi lưu.
-Phản hồi không hợp lệ không được coi là bài đã phân tích thành công.
-
-Chỉ có phương pháp AI; đã gỡ rule-based, chấm điểm thủ công và duyệt nhãn.
-OCR chỉ cập nhật chữ/thực thể, không tự gọi AI. Sau khi thu bằng CLI, mở trang AI
-để chọn bài hoặc dùng hàng đợi Phân tích tất cả. Các lệnh đọc kết quả:
+## Lệnh đọc dữ liệu và xuất snapshot
 
 ```powershell
 .\.venv\Scripts\python.exe main.py analyze list --limit 20
 .\.venv\Scripts\python.exe main.py analyze show 13
 .\.venv\Scripts\python.exe main.py analyze history 13
 .\.venv\Scripts\python.exe main.py analyze report
-```
-
-`show` và `history` nhận ID nội bộ trong SQLite. Xem
-[Hướng dẫn phân tích](docs/PHAN_TICH_LUA_DAO.md).
-Các bảng luật/nhãn cũ vẫn giữ để tương thích database lịch sử; ứng dụng không dùng
-chúng để tính kết quả hay cảnh báo hiện tại và không cung cấp thao tác sửa chúng.
-
-## Dữ liệu và lưu trữ
-
-| Vị trí | Nội dung |
-| --- | --- |
-| `data/posts.db` | SQLite, nguồn dữ liệu chính |
-| `data/*.jsonl` | Snapshot của các bảng được hỗ trợ xuất |
-| `data/images/` | Ảnh đã tải |
-| `data/models/easyocr/` | Model OCR |
-| `data/logs/scraper.log` | Nhật ký lỗi |
-| `data/.author-key` | Khóa tạo định danh tác giả giả danh ổn định |
-| `fb_profile/` | Hồ sơ Chrome chứa phiên Facebook |
-
-SQLite lưu bài, nguồn, bình luận, media, phiên bản bài và kết quả phân tích.
-Schema hiện tại là v8. Phần v7 bổ sung lịch sử lượt cào, liên kết bài–từ khóa/nguồn,
-lịch sử đánh giá, nhãn và thực thể trích xuất; v8 thêm kết quả phân tích AI.
-
-Dữ liệu được commit theo từng bước; JSONL xuất khi kết thúc lượt.
-Nếu tiến trình bị tắt cưỡng bức, xuất lại snapshot từ SQLite:
-
-```powershell
+.\.venv\Scripts\python.exe main.py analyze similar --limit 200 --threshold 0.8
 .\.venv\Scripts\python.exe main.py storage --export-jsonl
-.\.venv\Scripts\python.exe main.py storage --runs
 ```
 
-SQLite dùng WAL nên có thể xuất hiện `posts.db-wal` và `posts.db-shm`; giữ chúng
-khi database đang được sử dụng. Trước khi nâng schema, migration tạo bản sao lưu
-`posts.before-v*-*.db`. Nếu JSONL bị khóa, có thể có file `*.pending.jsonl`;
-xem vị trí và lỗi trong log.
+ID ở `show` và `history` là ID nội bộ của database hiện tại. So sánh tương đồng dùng Jaccard trên cụm sáu từ, mặc định chỉ xét tối đa 200 bài mới nhất có nội dung, giới hạn tối đa 500 để kiểm soát chi phí tính toán. Trang kết quả hiển thị rõ khi chưa xét hết dữ liệu. Văn bản dưới ba từ được bỏ qua. Nhóm có thể liên kết qua các cặp trung gian, không khẳng định mọi cặp trong nhóm đều tương đồng.
 
-Trong database, `posts.id` và `comments.id` là ID nội bộ; khóa Facebook nằm ở
-`post_key` và `comment_key`. Trường `post_id`/`comment_id` trong DTO của collector
-có thể mang nghĩa khác với khóa ngoại trong SQLite.
-Đường dẫn ảnh thường được lưu tương đối với thư mục `data/`.
+## Thành phần chính
 
-Xem [Các bảng nền tảng và ví dụ JOIN](docs/DATABASE_SCHEMA.md) cùng
-[Phần mở rộng schema v7](docs/SCHEMA_V7.md).
-
-Khi chia sẻ project, loại dữ liệu thu thập, `.env`, `.venv/` và `fb_profile/`
-khỏi bản chia sẻ. Giữ `data/.author-key` khi di chuyển database cần duy trì cùng
-định danh tác giả.
-
-## Cấu trúc mã nguồn
-
-```text
-fbbtl-main/
-├── main.py                 # Điều phối CLI
-├── start_ui.cmd            # Mở web và Chrome trên Windows
-├── requirements.txt
-├── requirements-browser-use.txt  # Cài crawler AI tùy chọn
-├── .env.example
-├── fb_scraper/
-│   ├── browser/            # Khởi động và kết nối Chrome
-│   ├── browser_use/        # Adapter crawler AI và các công cụ đọc Facebook
-│   ├── posts/              # Bài, bình luận, tải ảnh
-│   ├── entities/           # Thông tin cá nhân/Trang/nhóm
-│   ├── search/             # Tìm URL đối tượng
-│   ├── common/             # Mô hình dữ liệu, URL, engine OCR
-│   ├── ocr/                # CLI và OCR ảnh đã lưu
-│   ├── analysis/           # AI, từ khóa tìm kiếm và theo dõi nguồn
-│   │   └── ai/            # FreeLLMAPI: cấu hình, prompt, kiểm chứng, hàng đợi
-│   ├── storage/            # SQLite, migration và xuất dữ liệu
-│   └── web/
-│       ├── server.py       # HTTP, bảo vệ đầu vào và điều phối endpoint
-│       ├── assets.py       # Danh mục URL tài nguyên được phép phục vụ
-│       ├── api/            # API AI, dữ liệu và truy vết
-│       ├── collection/     # Job manager, worker, phân tích sau crawl và dừng
-│       ├── dashboard/      # Truy vấn thống kê, phạm vi lọc và kết quả AI
-│       ├── templates/      # HTML; analysis/ chứa nội dung từng trang phân tích
-│       └── static/         # JS/CSS chia theo chức năng
-│           ├── shared/     # Khung trang, API, giao diện và thành phần dùng chung
-│           ├── collect/    # Form thu thập và lựa chọn crawler/phân tích
-│           ├── posts/      # Danh sách, chi tiết bài và bình luận
-│           ├── analysis/   # Các trang phân tích và analysis-ui.js dùng chung
-│           ├── ai/         # Cấu hình, hàng đợi và bằng chứng FreeLLMAPI
-│           ├── dashboard/  # Biểu đồ và thống kê
-│           └── history/    # Lịch sử thu thập
-├── tests/
-├── scripts/
-└── docs/
-```
-
-Các lệnh hiện có: `web`, `browser`, `posts`, `entity`, `search`, `ocr`,
-`analyze`, `storage` và `monitor`. `monitor` thu thập các nguồn được đánh dấu
-theo dõi; xem trợ giúp trước khi cấu hình chạy lặp.
-
-```powershell
-.\.venv\Scripts\python.exe main.py --help
-.\.venv\Scripts\python.exe main.py posts --help
-.\.venv\Scripts\python.exe main.py monitor --help
-```
-
-[Hướng dẫn đọc code](docs/HUONG_DAN_DOC_CODE.md) giải thích luồng chương trình,
-`async/await`, generator, Pydantic và JavaScript đọc giao diện. Mục 12 của tài liệu
-chỉ rõ điểm vào và trách nhiệm từng nhóm mã nguồn sau khi tổ chức lại.
-
-Các URL như `/app.js`, `/analysis.js` và `/analysis/ai` giữ nguyên. Vị trí file
-được ánh xạ tập trung ở `web/assets.py`; không phục vụ tùy ý các thư mục trên đĩa.
-Khi thêm JS/CSS mới, khai báo trong danh mục này và nhập từ module sử dụng nó.
+| Module | Vai trò |
+| --- | --- |
+| `fb_scraper/posts`, `browser_use` | Thu thập DOM hoặc điều hướng bằng AI |
+| `fb_scraper/ocr` | OCR tiếng Việt và tiếng Anh |
+| `fb_scraper/analysis/ai` | Chuẩn bị dữ liệu, hợp đồng JSON, kiểm tra bằng chứng, gateway và hàng đợi |
+| `fb_scraper/analysis/similarity.py` | Nhóm văn bản tương đồng |
+| `fb_scraper/web` | Dashboard, thu thập, bài viết, phân tích và lịch sử |
 
 ## Kiểm thử
 
 ```powershell
-.\.venv\Scripts\python.exe -X utf8 -B -m unittest discover -s tests -t . -p "test_*.py" -v
-.\.venv\Scripts\python.exe scripts/check_code_size.py
+.\.venv\Scripts\python.exe -m unittest discover -s tests -q
 ```
 
-Kiểm thử dùng database tạm, mock và HTML cục bộ, không thu thập Facebook.
-Các ca DOM dùng Chrome headless với hồ sơ tạm. Một số ca có thể bị bỏ qua nếu thiếu
-Chrome, Node.js hoặc thư viện ảnh. Kiểm thử OCR tự động không tải model;
-dùng `ocr --image` để kiểm tra nhận diện thực tế.
+Các kiểm thử tích hợp dùng database tạm và phản hồi mô hình giả lập. Không cần gọi API trả phí để chạy kiểm thử. Bộ kiểm thử mới tập trung vào hợp đồng OSINT, tính toàn vẹn trích dẫn, nguồn tham khảo, xung đột phiên bản và giao diện kiểm chứng. Xem thêm [nghiệp vụ hiện tại](docs/OSINT_WORKFLOW.md). Tài liệu cũ được lưu trong [hướng dẫn phiên bản trước](docs/LEGACY_FB_COLLECTOR.md).
 
-`check_code_size.py` thống kê số dòng và cảnh báo file trên 500 dòng để xem xét.
-Số dòng là tín hiệu tham khảo, không phải lý do tự động tách thêm file. Chỉ tách
-khi có trách nhiệm độc lập hoặc cần dùng lại; các helper cùng luồng được đặt chung.
-Dùng `--limit N` để đổi ngưỡng, thêm `--strict` nếu muốn kiểm tra trả mã lỗi khi
-vượt ngưỡng. Script không quét thư viện trong `.venv/`.
+Người duyệt có thể đánh giá từng ALERT: **Chính xác / Cần thêm bằng chứng / Không chính xác** trong Hàng chờ duyệt hoặc dưới kết quả chi tiết. Đánh giá gắn với đúng lần phân tích, lưu lịch sử và kiểm tra xung đột giữa các tab; phân tích lại bắt đầu đánh giá mới. Schema v14 giữ nguyên đánh giá cũ, thêm trạng thái `needs_evidence` riêng với trạng thái chưa duyệt.
 
-## Xử lý lỗi thường gặp
+Dashboard chỉ đếm và hiển thị ALERT chưa có kết luận cuối cùng. Chọn **Chính xác** hoặc **Không chính xác** sẽ đưa bài khỏi hàng đợi; **Cần thêm bằng chứng** vẫn chờ duyệt. Đánh giá giữ trong chi tiết bài và lịch sử. Bấm lại đánh giá không đổi không tạo dòng lịch sử mới.
 
-| Hiện tượng | Cách xử lý |
-| --- | --- |
-| `python` mở Microsoft Store hoặc sai môi trường | Dùng `.\.venv\Scripts\python.exe` |
-| Không thấy Python trong `.venv` | Tạo môi trường và cài thư viện theo mục Cài đặt lần đầu |
-| Cổng 8765 đang dùng | Kiểm tra server đã chạy, hoặc dùng `web --port 8766` và mở cổng tương ứng |
-| Chrome báo `ERR_INTERNET_DISCONNECTED` | Lỗi xảy ra trước khi AI chạy. Hệ thống thử mở lại một lần; nếu vẫn lỗi, kiểm tra truy cập Facebook ngay trong Chrome của project và kết nối mạng/VPN/proxy |
-| Chưa đăng nhập hoặc gặp checkpoint | Mở Chrome của project, đăng nhập/xác minh trực tiếp rồi thử lại |
-| Sai hồ sơ Chrome hoặc không kết nối được | Kiểm tra `.env`, cổng 9223 và `CHROME_USER_DATA_DIR`; nếu hồ sơ đang mở thủ công không có CDP, đóng cửa sổ đó để project mở lại |
-| CDP đã báo `ws connected` nhưng vẫn timeout | Collector dùng relay để bỏ qua việc khởi tạo tab có sẵn. Thử lượt mới với code hiện tại; nếu cả tab mới cũng không phản hồi, mở lại Chrome của project, giữ nguyên `fb_profile` |
-| `BrowserStartEvent` báo 15/30 giây nhưng thực tế kẹt vài phút trên Windows | Bản hiện tại đọc pipe điều khiển không chặn để tránh deadlock khi watchdog nạp NumPy. Bắt đầu lượt mới để worker nạp code đã sửa |
-| OCR thiếu thư viện hoặc model | Cài `requirements.txt`, chạy `ocr --prepare`, sau đó `ocr --check` |
-| Thiếu bình luận | Xem trạng thái/lý do trong chi tiết bài; kiểm tra permalink, quyền xem và giao diện Facebook |
-| Thu thập dừng bất thường | Xem `data/logs/scraper.log` và lịch sử lượt cào; dữ liệu đã commit vẫn nằm trong SQLite |
+Phân tích thái độ bình luận (editorial): mặc định bật cho lần phân tích mới, tối đa 100 bình luận văn bản/bài (có thể chọn 1–200). Đây là một yêu cầu AI riêng, tách khỏi bằng chứng và cảnh báo của bài đăng; không gửi tên/URL tài khoản trong trường tác giả. Nội dung liên hệ trong lượt bình luận được che. Chương trình đếm positive/negative/neutral/unclear từ từng ID hợp lệ, lưu snapshot và model/prompt/hash, hiển thị số lượng, tỷ lệ, nhóm nổi trội và phân loại từng bình luận. Chỉ chọn bình luận nguyên văn vừa giới hạn ký tự, theo thứ tự ID đã lưu; số chưa đọc và bình luận không có chữ được ghi rõ. Đây là xu hướng của phần đã đọc tại thời điểm phân tích, không phải đo biến động theo thời gian hoặc toàn bộ Facebook. Lỗi ở lượt bình luận không xóa kết quả phân tích bài đã nhận. Xem trước cũng hiển thị riêng phần dữ liệu bình luận sẽ gửi. Không tự chạy lại kết quả cũ.
 
-Bộ thu thập phụ thuộc giao diện Facebook; thay đổi DOM có thể làm thiếu trường
-hoặc cần cập nhật bộ đọc. Bài chỉ có ảnh, video hoặc chữ quá ngắn cũng có thể chưa
-được bộ đọc hiện tại nhận diện đầy đủ.
+Kho tài liệu đối chiếu đã được gỡ: không còn trang quản lý, menu, mã nhập/duyệt/truy hồi, tùy chọn RAG hoặc các lệnh `kb-*`. Cấu hình RAG cũ bị vô hiệu hóa. Migration v15 gỡ các bảng KB và chỉ mục FTS; dữ liệu cũ nằm trong bản sao trước migration. Snapshot nằm sẵn trong kết quả AI lịch sử vẫn được giữ.
+
+Khi phân tích một bài, hàng đợi, bài đã chọn trong kho hoặc sau thu thập, chọn cấu hình kết nối cần dùng. Browser Use có lựa chọn kết nối riêng trong tùy chọn thu thập nâng cao. Cấu hình được gắn vào yêu cầu, không phải đổi key mặc định để chuyển model. Hàng đợi ghi ID và phiên bản cấu hình; nếu kết nối bị sửa trong lúc tạm dừng, cần tạo lượt mới để tránh tiếp tục bằng key/model khác. Bài đã có kết quả vẫn được bỏ qua theo phạm vi đã chọn.
+
+Trong **Cấu hình AI → Cấu hình từng bước**, gán kết nối riêng cho **Bài viết**, **Bình luận**, **Hình ảnh**, **Âm thanh và video**, rồi bấm **Lưu phân công**. Mỗi kết nối dùng đúng Base URL, API key và model đã lưu. Khi đã phân công, các công cụ phân tích mặc định chọn **Theo cấu hình từng bước**; vẫn có thể chọn một kết nối cụ thể cho nội dung của lượt đó. Bình luận tiếp tục dùng phân công riêng.
+
+Model nội dung được chọn theo media của bài: âm thanh/video trước, rồi ảnh, rồi văn bản. Đây là một lượt phân tích nội dung bằng model phù hợp; lượt phân tích bình luận gọi riêng. Bước ảnh hiện nhận chữ OCR; bước âm thanh/video nhận lời phiên âm và OCR khung hình, chưa gửi ảnh/video gốc cho model vision. Cần trích xuất media trước để nội dung đó có trong đầu vào. Bước ảnh/video chưa được gán sẽ dùng cấu hình Bài viết; Bình luận chưa được gán sẽ dùng model nội dung của bài. Bài viết chưa được gán dùng kết nối mặc định.
+
+Phân công mới áp dụng cho lượt mới; hàng đợi đang lưu giữ ID và phiên bản từng kết nối lúc bắt đầu. Thay đổi phân công không tự phân tích lại bài cũ. Kết quả ghi riêng cấu hình/model cho nội dung và bình luận trong **Thông tin lần phân tích**.
+
+Các key tiếp tục được bảo vệ bằng Windows DPAPI và không được trả về trình duyệt hay lưu trong snapshot phân tích. Cấu hình hiện có được đọc tương thích và chỉ chuyển sang danh sách nhiều kết nối khi bạn lưu thay đổi. API tùy chỉnh cần hỗ trợ `chat/completions` và phản hồi JSON theo giao thức OpenAI.
+
+
+## Văn bản video khi crawl và một bài viết cụ thể
+
+Trong **Thu thập**, bật **Trích văn bản từ video trước khi phân tích**. Worker tải các video công khai có nguồn native truy cập được, lưu tệp gốc cùng SHA-256, xếp hàng phiên âm tiếng Việt bằng faster-whisper/base rồi đợi hoàn tất trước bước AI. Có thể bật OCR khung hình. Caption vẫn giữ nguyên; phiên âm/OCR là các nguồn riêng có mốc thời gian và bằng chứng. Giới hạn hiện tại là 20 video/lượt, 512 MB và 30 phút/video.
+
+Nguồn dùng blob/MSE được thử đọc URL video native từ dữ liệu đã có của đúng bài công khai. Hỗ trợ cả DASH tĩnh không có bảo vệ nội dung: tải hai luồng vào máy và ghép audio/video bằng PyAV, giữ bản nguồn cùng SHA-256. Không xử lý luồng có ContentProtection hoặc DRM. Nếu không lấy được tệp đầy đủ, ứng dụng báo phần media còn thiếu và chỉ phân tích caption/nguồn đã đọc được. Kết quả lưu mức độ bao phủ media và không mặc định đã xem toàn bộ video.
+
+Trong **Theo URL**, nhập một permalink công khai để thu thập/phân tích đúng bài đó. Có thể chọn cấu hình AI, bật trích video, OCR và bình luận như lượt thông thường. Chế độ này dùng Playwright; không lấy bài được gợi ý thay thế. URL bài cụ thể cũng được nhận diện ở chế độ Tự nhận diện.
+
+
+## Nội dung và cảnh báo
+
+Menu **Nội dung & cảnh báo** (`/posts`) gộp kho bài viết và danh sách cảnh báo.
+Danh sách có các cột nội dung, nguồn, mức độ, phân tích, kiểm duyệt, media và
+số bình luận đã thu thập. Mặc định 10 bài/trang, có thể chọn 20/30/50 và chuyển trang.
+
+Ba bộ lọc độc lập, có thể kết hợp:
+
+- **Kiểm duyệt:** Đã kiểm duyệt / Chưa kiểm duyệt.
+- **Mức độ từ phân tích:** Cảnh báo / Cần thêm bằng chứng / Bình thường.
+- **Phân tích:** Đã phân tích / Chưa phân tích.
+
+Chỉ Chính xác hoặc Không chính xác mới hoàn tất kiểm duyệt. Cần thêm bằng chứng
+vẫn nằm trong Chưa kiểm duyệt, được ghi rõ tại cột Kiểm duyệt. Mức độ AI và kết
+luận người duyệt được giữ riêng. Bài chưa phân tích hoặc nguồn đã đổi không tự
+được xếp Bình thường; kết quả đã lỗi phiên bản có chỉ báo Cần cập nhật.
+
+Bấm bài để mở `/posts/detail?post_id=<id>`. Bài chưa phân tích vẫn đọc được và có
+liên kết phân tích bài đó. Trang chi tiết chia các tab Bài viết, Phân tích & bằng
+chứng và Đánh giá. Bộ lọc, trang và số bài/trang được giữ khi quay lại. Các liên
+kết `/review` cũ chuyển đến danh sách chung; liên kết bài cũ mở đúng chi tiết.
+
+Chọn nhiều bài để xuất dữ liệu hoặc phân tích những bài còn thiếu kết quả;
+không tự phân tích lại bài đã có kết quả. Nhập dữ liệu và cấu hình từng bước AI
+vẫn dùng các chức năng hiện có.
+
+Ảnh và audio/video hiện dưới nội dung theo tệp thực có; không có tab media trống
+hoặc nút thêm media trong chi tiết. Trích dẫn nguồn bổ sung, câu hỏi và giới hạn
+phân tích không hiện thành ba mục phụ trong chi tiết; dữ liệu gốc vẫn được giữ.

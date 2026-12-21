@@ -6,11 +6,12 @@ import json
 import unittest
 from unittest.mock import patch
 
-from fb_scraper.analysis import actors, cli, store
+from fb_scraper.analysis import cli, store
 from fb_scraper.analysis.ai import client
 from fb_scraper.storage import database as storage
+from fb_scraper.storage.schema import create_tables
 from fb_scraper.web import data
-from fb_scraper.web.analysis_pages import PAGES, page_url, render_page
+from fb_scraper.web.analysis_pages import PAGES, URLS, render_page
 from fb_scraper.web.api import analysis
 from fb_scraper.web.collection.analysis import validate_start
 from fb_scraper.web.collection.sources import RunRequest
@@ -48,16 +49,19 @@ class AIOnlyWorkflowTests(PersistenceFixture, unittest.TestCase):
         store.ensure_defaults(db)
         self.assertFalse(db.execute("SELECT enabled FROM keywords WHERE id=?", (identity,)).fetchone()[0])
         self.assertGreater(len(store.list_keywords(db)), 0)
-        for table in ("detection_rules", "analysis_settings", "risk_assessments", "labels", "post_analysis"):
-            self.assertEqual(db.execute("SELECT count(*) FROM " + table).fetchone()[0], 0, table)
+        self.assertRetiredStorageAbsent(db)
 
-    def test_historical_rules_and_labels_are_retained_but_never_drive_ui_results(self):
+    def test_historical_rules_and_labels_are_archived_and_never_drive_ui_results(self):
         db = self.database()
         identity = storage.save_post(db, {"post_id": "legacy", "text": "Nội dung mẫu"})
         with db:
+            create_tables(db)
             db.execute("""INSERT INTO risk_assessments(post_id,category,risk_score,risk_level,ruleset_hash,assessed_at)
                 VALUES(?,'OTHER',99,'HIGH','old','2026-12-01')""", (identity,))
             db.execute("INSERT INTO labels(post_id,label,labeled_at) VALUES(?,'legit','2026-12-01')", (identity,))
+            db.execute('PRAGMA user_version=14')
+        upgraded=storage.init_db();upgraded.close()
+        self.assertRetiredStorageAbsent(db)
         report = dashboard({"period": ["all"]})
         self.assertEqual((report["metrics"]["ai_analyzed"], report["metrics"]["flagged"]), (0, 0))
         self.assertEqual(data.get_post("legacy")["analysis_methods"], [])
@@ -68,8 +72,7 @@ class AIOnlyWorkflowTests(PersistenceFixture, unittest.TestCase):
         self.assertEqual(report["metrics"]["flagged"], 1)
         self.assertEqual(report["alerts"][0]["warning_methods"], ["ai"])
         self.assertEqual(db.total_changes, before)
-        self.assertEqual(db.execute("SELECT count(*) FROM risk_assessments").fetchone()[0], 1)
-        self.assertEqual(db.execute("SELECT count(*) FROM labels").fetchone()[0], 1)
+        self.assertRetiredStorageAbsent(db)
         self.provider.assert_not_called()
 
     def test_import_preserves_original_metadata_without_analyzing_or_creating_labels(self):
@@ -81,22 +84,22 @@ class AIOnlyWorkflowTests(PersistenceFixture, unittest.TestCase):
         self.assertEqual((status, result["inserted"]), (200, 1))
         with data.database() as db:
             self.assertEqual(json.loads(db.execute("SELECT metadata FROM posts").fetchone()[0])["label"], 1)
-            for table in ("labels", "risk_assessments", "groq_assessments"):
-                self.assertEqual(db.execute("SELECT count(*) FROM " + table).fetchone()[0], 0)
+            self.assertRetiredStorageAbsent(db)
+            self.assertEqual(db.execute('SELECT count(*) FROM groq_assessments').fetchone()[0],0)
         self.provider.assert_not_called()
 
     def test_ai_filtering_precedes_pagination_and_marks_changed_content_as_stale(self):
         db = self.database()
         identities = [storage.save_post(db, {"post_id": str(n), "text": "Nội dung"}) for n in range(4)]
-        assessment(db, identities[0], "scam")
-        assessment(db, identities[1], "legit")
-        assessment(db, identities[2], "uncertain")
-        self.assertEqual(data.list_posts(level="scam", limit=1)["total"], 1)
+        assessment(db, identities[0], "needs_verification")
+        assessment(db, identities[1], "no_claims")
+        assessment(db, identities[2], "insufficient_data")
+        self.assertEqual(data.list_posts(level="needs_verification", limit=1)["total"], 1)
         self.assertEqual(data.list_posts(level="UNASSESSED")["total"], 1)
         only = data.list_posts(scope={"ids": [str(identities[1])]})
         self.assertEqual([item["id"] for item in only["items"]], [identities[1]])
         storage.save_post(db, {"post_id": "0", "text": "Nội dung đã đổi"})
-        self.assertEqual(data.list_posts(level="scam")["total"], 0)
+        self.assertEqual(data.list_posts(level="needs_verification")["total"], 0)
         self.assertEqual(data.list_posts(level="stale")["total"], 1)
         self.assertTrue(data.get_post("0")["analysis_methods"][0]["stale"])
         self.assertEqual(dashboard({"period": ["all"]})["alerts"], [])
@@ -115,14 +118,13 @@ class AIOnlyWorkflowTests(PersistenceFixture, unittest.TestCase):
         second = storage.save_post(db, {"post_id": "b", "text": "Mẫu", "author": "A",
             "source_ref": "https://www.facebook.com/source", "author_url": "https://www.facebook.com/author"})
         assessment(db, first)
-        assessment(db, second, "legit")
-        stats = actors.stats(db)
-        self.assertEqual(len(stats["places"]), 1)
-        self.assertEqual((stats["authors"][0]["analyzed"], stats["authors"][0]["flagged"]), (2, 1))
+        assessment(db, second, "no_claims")
+        self.assertEqual(analysis.handle_get("/api/analysis/actors", {})[1], 404)
+        self.assertEqual(analysis.handle_get("/api/analysis/entities", {})[1], 404)
         body, mime = analysis.handle_get("/api/analysis/export", {})
         self.assertEqual(mime, "text/csv")
         rows = list(csv.DictReader(io.StringIO(body.decode("utf-8-sig"))))
-        self.assertEqual({row["ai_label"] for row in rows}, {"scam", "legit"})
+        self.assertEqual({row["ai_label"] for row in rows}, {"needs_verification", "no_claims"})
         self.assertFalse(any("score" in name for name in rows[0]))
         self.provider.assert_not_called()
 
@@ -142,6 +144,6 @@ class AIOnlyWorkflowTests(PersistenceFixture, unittest.TestCase):
         for name in ("rules", "settings", "check", "expansion", "review"):
             self.assertIsNone(render_page("/analysis/" + name))
         for name in PAGES:
-            body = render_page(page_url(name)).decode()
+            body = render_page(URLS[name]).decode()
             for control in ('id="run-analysis"', 'id="review-form"', 'id="settings-form"', 'id="rules-table"'):
                 self.assertNotIn(control, body)

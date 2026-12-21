@@ -7,11 +7,3 @@ export function day(value, withTime = false) {
   return d.toLocaleString('vi-VN', withTime ? {day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'} : {day: '2-digit', month: '2-digit', year: 'numeric'});
 }
 export function empty(text) { return el('p', 'empty', text); }
-
-export function openResults(filters = {}) {
-  const params=new URLSearchParams();
-  for (const [key,value] of Object.entries(filters)) {
-    if (value!==undefined && value!==null && value!=='') params.set(key,Array.isArray(value) ? value.join(',') : value);
-  }
-  location.assign('/analysis/results'+(params.size ? '?'+params : ''));
-}

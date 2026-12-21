@@ -94,4 +94,8 @@ def write_post(db, post):
         write_media(db, post_media_input(record), post_id=identity)
     if incoming.get("top_comments"):
         db.execute("UPDATE posts SET comments_status='partial' WHERE id=? AND comments_status='not_requested'", (identity,))
+    from fb_scraper.storage.provenance import append_raw
+    from fb_scraper.analysis.fingerprints import index_text
+    append_raw(db, identity, post)
+    index_text(db, identity, values['content'])
     return identity

@@ -6,7 +6,7 @@ import threading
 import unittest
 from urllib.parse import urljoin
 
-from fb_scraper.web.analysis_pages import PAGES, page_url
+from fb_scraper.web.analysis_pages import PAGES, URLS
 from fb_scraper.web.assets import ASSETS, STATIC
 from fb_scraper.web.server import AppServer
 from tests.test_web import FakeJobs
@@ -31,7 +31,7 @@ class WebAssetsTests(unittest.TestCase):
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         threading.Thread(target=server.serve_forever, daemon=True).start()
-        pending = ["/", "/posts", "/history", "/dashboard", *map(page_url, PAGES)]
+        pending = ["/", "/posts", "/history", "/dashboard", "/posts/detail", "/settings", "/ai-config", *(URLS[key] for key in PAGES)]
         seen = set()
         while pending:
             path = pending.pop()
@@ -52,7 +52,7 @@ class WebAssetsTests(unittest.TestCase):
                 parser.feed(text)
                 pending.extend(urljoin(path, url) for url in parser.urls)
             elif mime.startswith("text/javascript"):
-                modules = re.findall(r"\bfrom\s+['\"]([^'\"]+)['\"]", text)
+                modules = re.findall(r"(?:\bfrom\s+|\bimport\s*\(\s*)['\"]([^'\"]+)['\"]", text)
                 pending.extend(urljoin(path, module) for module in modules)
         self.assertLessEqual(set(ASSETS), seen, "A declared resource is unreachable from the UI")
         exposed = {path.resolve() for path, _mime in ASSETS.values()}

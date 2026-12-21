@@ -93,6 +93,9 @@ async def _collect_source_posts(page, context, db, source, options, known_post_i
         post_id = post["post_id"]
         if post_id in known_post_ids:
             previous_post = load_post(db, post_id)
+            from fb_scraper.storage.provenance import append_raw
+            with db:
+                append_raw(db, previous_post['id'], post)
             previous_post["is_available"] = True
             previous_post["availability_reason"] = "observed"
             source_changed = False
@@ -122,6 +125,9 @@ async def _collect_source_posts(page, context, db, source, options, known_post_i
             # last_seen_at/last_checked_at phải đổi cả khi bài và bình luận đã đầy đủ.
             excluded = {"top_comments", "media", "images", "image_files", "ocr", "source_record", "comment_records"}
             save_post(db, {field: value for field, value in previous_post.items() if field not in excluded})
+            incoming_video=[item for item in post.get('media',[]) if item.get('media_type')=='video']
+            if incoming_video:
+                with db:write_media(db,incoming_video,post_id=previous_post['id'])
             record_discovery(db, source, post, "existing", seen_count)
 
             old_comments = previous_post["top_comments"]

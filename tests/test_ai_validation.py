@@ -9,8 +9,10 @@ from fb_scraper.analysis.ai.responses import source_quote
 
 
 def result(quote, source_id="post", **overrides):
-    return {"intent": "recruitment", "suggested_label": "scam", "reason": "Có yêu cầu nạp tiền.",
-            "evidence": [{"source_id": source_id, "quote": quote}], "missing_information": [], **overrides}
+    evidence = overrides.get("evidence", [{"source_id": source_id, "quote": quote}])
+    return {"intent": "news", "suggested_label": "needs_verification", "topics": ["society"],
+            "claims": [{**item, "statement": "Tuyên bố thực tế cần kiểm chứng."} for item in evidence],
+            "reason": "Cần đối chiếu thông tin.", "evidence": evidence, "missing_information": [], **overrides}
 
 
 def envelope(content, **overrides):

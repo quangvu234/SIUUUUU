@@ -1,6 +1,6 @@
 // Khởi tạo biểu mẫu cho từng trang cấu hình và chuẩn bị dữ liệu.
 import {$, api, el, fmt, toast} from './shell.js';
-import {day, empty, guard} from './analysis-ui.js';
+import {day, guard} from './analysis-ui.js';
 import {renderKeywords,initKeywordList,showKeyword} from './analysis-keywords.js';
 
 const SOURCE_TYPES = {profile: 'Cá nhân', page: 'Trang', group: 'Nhóm', dataset: 'Dataset', keyword: 'Từ khóa'};

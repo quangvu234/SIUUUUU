@@ -5,6 +5,7 @@ import {analysisName} from './collection-options.js';
 initLayout('history');
 let runs = [], filtered = [], offset = 0, selected, state, fingerprint = '', request = 0;
 const limit = 6;
+selected=Number(new URLSearchParams(location.search).get('run'))||undefined;
 function sources(run) {
   const config = run.config || {};
   if (Array.isArray(config.plan)) return config.plan.map(item => item.label || item.target || item.url || item.value || item.source || '').filter(Boolean).join(', ');
@@ -25,6 +26,8 @@ function show(run) {
   for (const [label,value] of [['Bài tìm thấy',run.posts_found],['Bài lưu mới',run.posts_saved],['Bài bị lọc',run.posts_filtered],['Bình luận lưu mới',run.comments_found],['Lỗi ghi nhận',run.errors]]) { const row = el('div','fact'); row.append(el('span','',label),el('strong','',fmt(value || 0))); result.append(row); }
   if (run.errors) result.append(el('p','run-error','Lượt chạy có lỗi. Mở chi tiết lỗi bên dưới để kiểm tra.'));
   grid.append(facts,result); box.append(grid,disclosure('Cấu hình của lượt chạy',run.config || {}));
+  const analyze=el('a','secondary-button','Phân tích bài chưa có kết quả của lượt này');
+  analyze.href='/analysis/ai?crawl_run_id='+run.id;box.append(analyze);
   if (run.error_details?.length) box.append(disclosure('Chi tiết lỗi',run.error_details));
   const logs = state?.current?.run_id === run.id ? state.current.logs : null;
   if (logs?.length) box.append(disclosure('Nhật ký phiên hiện tại',logs.join('\n')));

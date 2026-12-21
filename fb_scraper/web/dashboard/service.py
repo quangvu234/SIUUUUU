@@ -67,7 +67,7 @@ def run_counts(db, scope):
     return total, errors
 
 
-def collect(db, scope, report):
+def collect(db, scope, report, alert_page=1):
     cte, args = assessments.selected(scope)
 
     def query(sql):
@@ -79,6 +79,7 @@ def collect(db, scope, report):
     metrics.update(zip(("posts", "unassessed", "incomplete"), row))
     metrics.update(assessments.metrics(query))
     report["alerts"] = assessments.alerts(query)
+    report['alert_table'] = assessments.alert_table(query, metrics['editorial_pending'], alert_page)
     report["assessment_groups"] = assessments.groups(query, metrics)
     metrics["comments"], = query("SELECT count(*) FROM comments c JOIN selected p ON p.id=c.post_id").fetchone()
     metrics["images"], metrics["ocr"] = query("""
@@ -100,18 +101,29 @@ def collect(db, scope, report):
         SELECT key,count(*),count(*) FILTER (WHERE flagged)
         FROM membership JOIN selected USING(id) GROUP BY key ORDER BY 2 DESC,3 DESC,key""")
     report["ranking"] = [{**by_key[key], "posts": total, "flagged": flagged} for key, total, flagged in rows]
+    from fb_scraper.web.dashboard.operations import collect as collect_operations
+    collect_operations(db,query,report)
     return dict(query("SELECT day,count(*) FROM selected GROUP BY day"))
 
 
 def dashboard(params):
+    from fb_scraper.analysis.ai.batch_scope import active_profile
     scope = Scope.parse(params)
+    raw_page = params.get('alert_page', ['1'])[0]
+    if not isinstance(raw_page, str) or not raw_page.isascii() or not raw_page.isdigit() or not 1 <= int(raw_page) <= 1000000:
+        raise ValueError('Trang cảnh báo không hợp lệ.')
     report = {"from": scope.start, "to": scope.end, "origin": scope.origin, "origins": [], "ranking": [], "alerts": [],
-              "updated": datetime.now(VN).isoformat(timespec="seconds"), "metrics": dict.fromkeys(METRICS, 0)}
+              "updated": datetime.now(VN).isoformat(timespec="seconds"), "metrics": dict.fromkeys(METRICS, 0),
+              'analysis_profile':active_profile()}
+    report['alert_table'] = assessments.alert_table(None, 0, int(raw_page))
+    report.update(operations={'ocr_pending':0,'priority_pending':0},analysis_days={},recent_activity=[])
     report["assessment_groups"] = assessments.groups(None, report["metrics"])
     with data.database() as db:
         if db is not None:
             db.execute("BEGIN")
-        days = collect(db, scope, report) if data.has_posts(db) else {}
+        days = collect(db, scope, report, int(raw_page)) if data.has_posts(db) else {}
     report["metrics"]["undated"] = days.get(None, 0)
     report["unit"], report["timeline"] = timeline(days, scope)
+    for point in report['timeline']:
+        point['analyzed']=sum(count for day,count in report['analysis_days'].items() if day and point['from']<=day<=point['to'])
     return report

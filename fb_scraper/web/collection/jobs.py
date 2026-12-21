@@ -39,16 +39,22 @@ class JobManager:
             if self.process is not None:
                 raise RuntimeError('Đang có một lượt chạy hoặc đang dọn lượt cũ. Hãy chờ trạng thái Đã dừng.')
             mode = config.get('analysis_mode', 'none')
+            if mode=='ai':
+                from fb_scraper.analysis.ai import stages
+                config={**config,'ai_stage_plan':stages.capture(config.get('ai_profile_id')) or False}
             from fb_scraper.browser_use.config import validate_start
             crawler = config.get('crawler', 'dom')
-            crawler_model = validate_start(crawler, config.get('browser_use_model'))
+            crawler_profile={'profile_id':config['browser_use_profile_id']} if config.get('browser_use_profile_id') is not None else {}
+            crawler_model = validate_start(crawler, config.get('browser_use_model'),**crawler_profile)
             if crawler_model:
                 config = {**config, 'browser_use_model': crawler_model}
-            leased = collection_analysis.acquire('ai' if crawler_model else mode, crawler_model or config.get('ai_model'))
+            selected_profile=config.get('ai_profile_id') if mode=='ai' else config.get('browser_use_profile_id')
+            profile={'profile_id':selected_profile} if selected_profile is not None else {}
+            leased = collection_analysis.acquire('ai' if crawler_model else mode, config.get('ai_model') if mode=='ai' else crawler_model,**profile)
             resources = tempfile.TemporaryDirectory(prefix='fb-worker-resources-')
             job = {'id': uuid4().hex, 'status': 'running', 'action': config.get('action', 'collect'),
-                   'analysis_mode': mode, 'ai_model': config.get('ai_model'), 'phase': 'collect',
-                   'crawler': crawler, 'browser_use_model': crawler_model, 'started_at': now(), 'finished_at': None,
+                   'analysis_mode': mode, 'ai_model': config.get('ai_model'), 'ai_profile_id':config.get('ai_profile_id'), 'phase': 'collect',
+                   'crawler': crawler, 'browser_use_model': crawler_model, 'browser_use_profile_id':config.get('browser_use_profile_id'), 'started_at': now(), 'finished_at': None,
                    'completed': 0, 'total': len(config.get('plan', [])), 'label': 'Đang khởi động…',
                    'sources': config.get('plan', []), 'logs': deque(maxlen=600), 'stop_requested': False,
                    '_resources': resources, '_resource_path': str(Path(resources.name) / 'targets.json'),
@@ -88,7 +94,7 @@ class JobManager:
                     if line.startswith(EVENT_PREFIX):
                         try:
                             event = json.loads(line[len(EVENT_PREFIX):])
-                            for key in ('completed', 'total', 'label', 'phase', 'analysis_mode', 'analysis'):
+                            for key in ('completed', 'total', 'label', 'phase', 'analysis_mode', 'analysis','video_text'):
                                 if key in event and not (job['stop_requested'] and key == 'label'):
                                     job[key] = event[key]
                         except ValueError:

@@ -1,0 +1,6 @@
+# Phần mở rộng audio/video. PyAV đi kèm thư viện FFmpeg, không cần ffmpeg.exe.
+-r requirements.txt
+faster-whisper==1.2.1
+av==19.1.0
+# Giữ tương thích click==8.3.3 của Browser Use trong cùng môi trường.
+huggingface-hub==0.36.0

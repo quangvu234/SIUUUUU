@@ -1,5 +1,4 @@
 """Tính toàn vẹn và tái lập của provenance, lịch sử dự đoán và nhãn."""
-import json
 import sqlite3
 import unittest
 

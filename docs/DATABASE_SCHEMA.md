@@ -1,188 +1,475 @@
-> Hiện tại chỉ phân tích bằng AI qua FreeLLMAPI. Các bảng luật, điểm và nhãn dưới đây là schema lịch sử được giữ để tương thích; giao diện/API chấm điểm và duyệt thủ công đã gỡ. Xem [luồng hiện tại](PHAN_TICH_LUA_DAO.md).
+# Database ContentLens — schema v16
 
-# Database: sources, posts, comments, media, post_versions, search_hits
+Database hiện hành: `data/osint/osint.db`. Có 27 bảng; mọi kết nối ghi dùng WAL và khóa ngoại. Xem [danh mục dự án](PROJECT_INVENTORY.md) và [luồng sử dụng](OSINT_WORKFLOW.md).
 
-Schema thực thi nằm trong [schema.sql](../fb_scraper/storage/schema.sql),
-[schema_v7.sql](../fb_scraper/storage/schema_v7.sql) và
-[schema_v8.sql](../fb_scraper/storage/schema_v8.sql), phiên bản 8
-(`PRAGMA user_version`). Bốn bảng gốc `sources/posts/comments/media` và các cột của SQL
-yêu cầu được giữ nguyên; v4 thêm hai bảng nhật ký `post_versions` và `search_hits`.
-`sqlite_sequence` do SQLite tự quản lý AUTOINCREMENT.
+Migration v16 bổ sung `media_ai_analyses` và index lịch sử. Nâng từ v15 chỉ thêm schema mới, giữ nguyên phiên bản bài/bình luận, phân tích và đánh giá; sao lưu trước thay đổi.
 
-Schema v7 có tổng cộng **18 bảng nghiệp vụ**. Xem [Thiết kế v7](SCHEMA_V7.md) cho
-`crawl_runs`, `post_hits`, `crawl_observations`, `labels`, `entities`, lịch sử đánh giá
-và hai view hiện hành. Các mục v4/v5 bên dưới giải thích lịch sử phát triển.
+Migration v15 sao lưu SQLite đầy đủ trước khi gỡ các bảng bộ chấm điểm luật, KB/FTS5 và xác minh khẳng định. Các schema SQL cũ được giữ để nâng cấp database lịch sử. Khi nâng từ v13/v14, migration không chạy lại backfill làm thay đổi phiên bản bài/bình luận.
 
-Phiên bản 8 thêm bảng `groq_assessments` để lưu kết quả AI, thành **19 bảng nghiệp vụ**.
-Tên bảng được giữ để tương thích dữ liệu cũ; mã tích hợp hiện tại nằm trong
-`fb_scraper/analysis/ai/` và dùng FreeLLMAPI, không dùng client Groq riêng.
+## Các bảng
 
-```mermaid
-erDiagram
-    sources ||--o{ posts : source_id
-    sources ||--o{ search_hits : source_id
-    posts ||--o{ comments : post_id
-    posts ||--o{ post_versions : post_id
-    comments o|--o{ comments : parent_comment_id
-    posts o|--o{ media : post_id
-    comments o|--o{ media : comment_id
-```
-
-Một dòng `media` chỉ thuộc **một bài hoặc một bình luận**, được kiểm tra bằng CHECK.
-Không có bảng `profiles`, `groups` hoặc `search_results` ở phiên bản mới.
-
-## Nguyên tắc lưu trữ
-
-- **SQLite là nơi lưu chính**, commit sau từng bài. JSONL chỉ là snapshot xuất khi kết thúc lượt.
-- **WAL** (`journal_mode=WAL`, `synchronous=NORMAL`): giao diện đọc được trong lúc collector
-  đang ghi. Khi sao chép database, chép cả `posts.db-wal` và `posts.db-shm` nếu còn tồn tại,
-  hoặc chạy `storage --export-jsonl` trước để SQLite gộp WAL vào `posts.db`.
-- **Không xóa ngầm:** trường bị bỏ qua giữ giá trị cũ; danh sách rỗng (`top_comments=[]`,
-  `images=[]`, `links=[]`) cũng không xóa dữ liệu đã có. Muốn xóa bình luận của một bài phải
-  gọi `storage.clear_comments(db, post_key)`.
-- **posts giữ trạng thái mới nhất, post_versions giữ lịch sử** (xem bên dưới).
-
-## Lịch sử phiên bản bài viết (post_versions)
-
-Mỗi lần lưu, nếu nội dung, tác giả hoặc số cảm xúc/bình luận/chia sẻ khác lần ghi gần nhất,
-một dòng mới được thêm với `content_sha256` (SHA-256 của nội dung) và `seen_at`. Lưu lại y hệt
-không tạo dòng mới. Nhờ vậy giữ được bằng chứng "bài từng ghi X, sau đó sửa thành Y" và theo dõi
-số tương tác theo thời gian; hash giúp đối chiếu nội dung, không thay thế chữ ký số.
-
-```sql
-SELECT seen_at, content_sha256, reaction_count, content
-FROM post_versions WHERE post_id = (SELECT id FROM posts WHERE post_key = '123') ORDER BY id;
-```
-
-## Nhật ký tìm kiếm (search_hits)
-
-Mỗi lần lệnh `search` phát hiện một người/nhóm là một dòng (`keyword`, `entity_type`, `name`,
-`search_url`, `found_at`), kể cả khi cùng URL xuất hiện ở nhiều từ khóa. Trước v4 nhật ký này là
-mảng `search_history` trong JSON của `sources.metadata`, phình theo số lần tìm và không truy vấn được.
-
-```sql
-SELECT h.keyword, COUNT(*) AS lan_tim_thay, s.source_label
-FROM search_hits h JOIN sources s ON s.id = h.source_id GROUP BY h.keyword, s.id;
-```
-
-## Định danh và quan hệ
-
-| Cột | Ý nghĩa |
+| Bảng | Vai trò |
 | --- | --- |
-| `sources.id`, `posts.id`, `comments.id`, `media.id` | Khóa chính số nguyên do SQLite cấp |
-| `posts.source_id` | Khóa ngoại đến `sources.id` |
-| `posts.post_key` | Định danh Facebook, UNIQUE |
-| `comments.post_id` | Khóa ngoại đến `posts.id`, không phải post_key |
-| `comments.comment_key` | Định danh bình luận Facebook, UNIQUE |
-| `comments.parent_comment_id` | Khóa ngoại đến `comments.id` của cha trực tiếp |
-| `comments.parent_comment_key` | Khóa Facebook của cha; giữ khi cha chưa được đọc để nối FK sau |
-| `comments.root_comment_key` | Khóa Facebook của bình luận gốc của luồng |
-| `posts.original_post_key` | Khóa Facebook của bài gốc được chia sẻ, có thể chưa được thu thập |
+| `sources` | Nguồn thu thập và thông tin theo dõi |
+| `posts` | Bài viết hiện hành và phiên bản dữ liệu |
+| `comments` | Bình luận/phản hồi và quan hệ cha/gốc |
+| `media` | Ảnh/audio/video gắn với bài hoặc bình luận |
+| `post_versions` | Lịch sử nội dung và số liệu bài |
+| `search_hits` | Kết quả tìm Trang/nhóm/hồ sơ |
+| `keywords` | Từ khóa và thống kê truy vấn |
+| `import_batches` | Nhật ký nhập dữ liệu |
+| `crawl_runs` | Lượt thu thập và lỗi/tiến độ |
+| `post_hits` | Liên kết bài với truy vấn/lượt thu thập |
+| `crawl_observations` | Quan sát phát hiện/lọc bài |
+| `entities` | Thực thể văn bản: URL/domain/điện thoại/tài khoản |
+| `groq_assessments` | Kết quả AI, hợp đồng và snapshot; tên bảng được giữ để tương thích |
+| `ai_reviews` | Lịch sử Chính xác/Cần thêm bằng chứng/Không chính xác |
+| `media_processing_runs` | Tác vụ OCR/phiên âm media |
+| `media_segments` | Đoạn phiên âm/OCR theo thời gian |
+| `media_ai_analyses` | Lịch sử phân tích vision độc lập; snapshot khung/thời gian, hash, provider/model/prompt, usage và call ID |
+| `raw_observations` | Quan sát raw bất biến |
+| `content_fingerprints` | Dấu vân tay bài và media |
+| `analysis_gate_events` | Quyết định gate trước AI |
+| `media_blobs` | Các phiên bản byte media được lưu |
+| `analysis_raw_refs` | Liên kết phân tích với raw |
+| `comment_fingerprints` | Dấu vân tay bình luận |
+| `media_frames` | Khung hình/video và vị trí |
+| `analysis_media_evidence` | Liên kết bằng chứng đã kiểm tra với media |
+| `model_calls` | Log lần gọi, token, trạng thái và chi phí nếu có |
+| `provider_circuits` | Trạng thái giới hạn/lỗi tạm thời provider |
 
-Reply được chèn theo hai lượt: lưu các bản ghi trước, sau đó nối FK. Nếu cha xuất
-hiện ở lần thu thập sau, FK của các reply đang chờ được cập nhật. Không tạo bình
-luận cha giả. Nếu chỉ biết gốc luồng, giữ `root_comment_key` và `is_reply=1`, để
-`parent_comment_id=NULL`. Không suy ra cha trực tiếp từ tên người được nhắc trong text.
-Trigger và storage từ chối cha thuộc bài khác hoặc quan hệ tạo chu kỳ.
+## Các cột và khóa ngoại
 
-ID base64 `comment:<post>_<comment>` và ID số được chuẩn hóa về cùng comment_key.
-Bình luận cũ chỉ có text dùng khóa `local:...`, giữ trạng thái quan hệ chưa xác định.
+### sources
 
-## Cột bổ sung
+| Cột | Kiểu | Bắt buộc | Mặc định | Khóa chính |
+| --- | --- | --- | --- | --- |
+| `id` | `INTEGER` | Có | — | 1 |
+| `source_type` | `TEXT` | Có | — | — |
+| `source_label` | `TEXT` | Có | — | — |
+| `source_ref` | `TEXT` | Không | — | — |
+| `created_at` | `TEXT` | Không | CURRENT_TIMESTAMP | — |
+| `last_checked_at` | `TEXT` | Không | — | — |
+| `metadata` | `TEXT` | Có | '{}' | — |
+| `monitor_enabled` | `INTEGER` | Có | 0 | — |
+| `collection_status` | `TEXT` | Không | — | — |
+| `last_error` | `TEXT` | Không | — | — |
 
-Các cột gốc của SQL yêu cầu được giữ. Những cột sau bổ sung để giữ các chức năng hiện có:
+### posts
 
-| Bảng | Cột bổ sung |
-| --- | --- |
-| `sources` | `metadata`: thông tin Giới thiệu (`entity`); có index trên `entity.entity_id` |
-| `posts` | `url`, `author`, `author_url`, `posted_raw`, `reaction_count`, `comment_count`, `share_count`, `metadata` |
-| `comments` | `author`, `author_url`, `url`, `created_raw`, `parent_comment_key`, `root_comment_key`, `is_reply` |
-| `media` | `media_url`, `metadata` |
+| Cột | Kiểu | Bắt buộc | Mặc định | Khóa chính |
+| --- | --- | --- | --- | --- |
+| `id` | `INTEGER` | Có | — | 1 |
+| `source_id` | `INTEGER` | Có | — | — |
+| `post_key` | `TEXT` | Có | — | — |
+| `content` | `TEXT` | Không | — | — |
+| `posted_at` | `TEXT` | Không | — | — |
+| `is_shared` | `INTEGER` | Có | 0 | — |
+| `original_post_key` | `TEXT` | Không | — | — |
+| `collected_at` | `TEXT` | Không | CURRENT_TIMESTAMP | — |
+| `last_seen_at` | `TEXT` | Không | — | — |
+| `url` | `TEXT` | Không | — | — |
+| `author` | `TEXT` | Không | — | — |
+| `author_url` | `TEXT` | Không | — | — |
+| `posted_raw` | `TEXT` | Không | — | — |
+| `reaction_count` | `INTEGER` | Không | — | — |
+| `comment_count` | `INTEGER` | Không | — | — |
+| `share_count` | `INTEGER` | Không | — | — |
+| `metadata` | `TEXT` | Có | '{}' | — |
+| `author_key` | `TEXT` | Không | — | — |
+| `data_version` | `INTEGER` | Có | 0 | — |
+| `comments_collected` | `INTEGER` | Có | 0 | — |
+| `comments_requested` | `INTEGER` | Có | 0 | — |
+| `comments_status` | `TEXT` | Có | 'not_requested' | — |
+| `comments_last_scanned_at` | `TEXT` | Không | — | — |
+| `is_available` | `INTEGER` | Không | — | — |
+| `availability_checked_at` | `TEXT` | Không | — | — |
+| `availability_reason` | `TEXT` | Không | — | — |
 
-`sources.source_type` phân biệt `profile`, `page`, `group`. Từ khóa là cách tìm bài,
-được giữ ở `posts.metadata.source` dạng `kw:...`; không được lưu giả thành một Trang.
-Khi chưa biết nguồn, dùng `source_ref=unresolved:<post_key>` cùng metadata đánh dấu
-chưa xác định; không bịa URL Facebook. Với tài khoản chưa phân biệt được Trang/cá nhân,
-collector tạm dùng `profile`; chọn chế độ Trang hoặc đọc Giới thiệu sẽ xác định lại.
+Khóa ngoại: `source_id` → `sources.id` (NO ACTION).
 
-`posts.collected_at` giữ lần lưu đầu, `last_seen_at` cập nhật khi đọc/lưu lại. Các trường
-không đọc được để NULL; DEFAULT 0 của SQL vẫn áp dụng khi bỏ cột trong câu INSERT.
+### comments
 
-## Media và OCR
+| Cột | Kiểu | Bắt buộc | Mặc định | Khóa chính |
+| --- | --- | --- | --- | --- |
+| `id` | `INTEGER` | Có | — | 1 |
+| `post_id` | `INTEGER` | Có | — | — |
+| `parent_comment_id` | `INTEGER` | Không | — | — |
+| `comment_key` | `TEXT` | Có | — | — |
+| `content` | `TEXT` | Không | — | — |
+| `created_at` | `TEXT` | Không | — | — |
+| `reaction_count` | `INTEGER` | Không | 0 | — |
+| `collected_at` | `TEXT` | Không | CURRENT_TIMESTAMP | — |
+| `author` | `TEXT` | Không | — | — |
+| `author_url` | `TEXT` | Không | — | — |
+| `url` | `TEXT` | Không | — | — |
+| `created_raw` | `TEXT` | Không | — | — |
+| `parent_comment_key` | `TEXT` | Không | — | — |
+| `root_comment_key` | `TEXT` | Không | — | — |
+| `is_reply` | `INTEGER` | Không | — | — |
+| `author_key` | `TEXT` | Không | — | — |
 
-Mỗi ảnh/video/GIF là một dòng, giữ `position`. Ảnh tải về có `file_path` và hash SHA-256
-trong `file_hash`. `file_path` là đường dẫn **tương đối so với thư mục `data/`** (ví dụ
-`images/123_0.jpg`) nên database vẫn đúng khi chuyển project sang thư mục hoặc máy khác. OCR chính nằm ở `ocr_text`; chi tiết URL/số điện thoại OCR nhận diện
-được giữ trong `metadata.ocr`. Media bình luận tham chiếu `comment_id`, không gắn đồng thời
-vào post_id. URL video trực tiếp có thể được lưu khi DOM cung cấp; đường dẫn blob/stream
-không được giả thành file đã tải. `file_path=NULL` nghĩa là chưa tải media về máy.
+Khóa ngoại: `parent_comment_id` → `comments.id` (NO ACTION), `post_id` → `posts.id` (NO ACTION).
 
-## Chuyển dữ liệu cũ
+### media
 
-Khi gặp database phiên bản cũ, project tự tạo `posts.before-v4-<mã>.db` bằng SQLite backup,
-sau đó chuyển dữ liệu trong một transaction. Nguồn được khử trùng theo URL; thông tin
-profiles/groups chuyển vào `sources.metadata.entity`; lịch sử tìm kiếm chuyển vào bảng `search_hits`.
-Từ v3 lên v4: `search_history` trong JSON chuyển sang `search_hits`, `file_path` tuyệt đối nằm
-trong `data/` đổi thành tương đối, mỗi bài nhận một dòng `post_versions` gốc.
-Nếu chuyển thất bại, rollback cả DDL lẫn dữ liệu và giữ bản sao; không xóa database để tạo lại.
-Database đã tạo trực tiếp từ bốn bảng SQL gốc cũng được bổ sung cột mà không thay ID cũ.
+| Cột | Kiểu | Bắt buộc | Mặc định | Khóa chính |
+| --- | --- | --- | --- | --- |
+| `id` | `INTEGER` | Có | — | 1 |
+| `post_id` | `INTEGER` | Không | — | — |
+| `comment_id` | `INTEGER` | Không | — | — |
+| `media_type` | `TEXT` | Có | — | — |
+| `file_path` | `TEXT` | Không | — | — |
+| `file_hash` | `TEXT` | Không | — | — |
+| `ocr_text` | `TEXT` | Không | — | — |
+| `position` | `INTEGER` | Không | 0 | — |
+| `media_url` | `TEXT` | Không | — | — |
+| `metadata` | `TEXT` | Có | '{}' | — |
 
-`PRAGMA foreign_keys=ON` áp dụng cho mỗi kết nối ghi của ứng dụng. Kiểm tra thủ công:
+Khóa ngoại: `comment_id` → `comments.id` (NO ACTION), `post_id` → `posts.id` (NO ACTION).
 
-```sql
-PRAGMA foreign_key_check;
-PRAGMA integrity_check;
+### post_versions
 
-SELECT p.id, p.post_key, s.source_type, s.source_label, p.content
-FROM posts p JOIN sources s ON s.id = p.source_id;
+| Cột | Kiểu | Bắt buộc | Mặc định | Khóa chính |
+| --- | --- | --- | --- | --- |
+| `id` | `INTEGER` | Có | — | 1 |
+| `post_id` | `INTEGER` | Có | — | — |
+| `content` | `TEXT` | Không | — | — |
+| `content_sha256` | `TEXT` | Có | — | — |
+| `author` | `TEXT` | Không | — | — |
+| `reaction_count` | `INTEGER` | Không | — | — |
+| `comment_count` | `INTEGER` | Không | — | — |
+| `share_count` | `INTEGER` | Không | — | — |
+| `seen_at` | `TEXT` | Có | — | — |
 
-SELECT c.id, c.comment_key, c.author, c.content,
-       parent.comment_key AS parent_key, parent.content AS parent_content
-FROM comments c
-LEFT JOIN comments parent ON parent.id = c.parent_comment_id
-WHERE c.post_id = 1
-ORDER BY c.id;
+Khóa ngoại: `post_id` → `posts.id` (NO ACTION).
 
-SELECT m.*, p.post_key, c.comment_key
-FROM media m
-LEFT JOIN posts p ON p.id=m.post_id
-LEFT JOIN comments c ON c.id=m.comment_id;
-```
+### search_hits
 
-## JSONL và model Python
+| Cột | Kiểu | Bắt buộc | Mặc định | Khóa chính |
+| --- | --- | --- | --- | --- |
+| `id` | `INTEGER` | Có | — | 1 |
+| `source_id` | `INTEGER` | Có | — | — |
+| `keyword` | `TEXT` | Có | — | — |
+| `entity_type` | `TEXT` | Có | — | — |
+| `name` | `TEXT` | Không | — | — |
+| `search_url` | `TEXT` | Không | — | — |
+| `found_at` | `TEXT` | Có | — | — |
+| `run_id` | `INTEGER` | Không | — | — |
 
-`sources.jsonl`, `posts.jsonl`, `comments.jsonl`, `media.jsonl`, `post_versions.jsonl`,
-`search_hits.jsonl` dùng tên cột và ID của schema. `posts.jsonl` bổ sung `source_record`,
-`comments`, `media`, `versions` để đọc một bài và các bản ghi liên quan trong một dòng.
+Khóa ngoại: `source_id` → `sources.id` (NO ACTION), `run_id` → `crawl_runs.id` (NO ACTION).
 
-Model thu thập `Post`/`Comment` là DTO trung gian: `post_id` và `comment_id` trong
-collector là khóa Facebook; `text` là nội dung. Storage ánh xạ sang `post_key`,
-`comment_key`, `content` và FK số. `load_post()` cung cấp projection cho pipeline;
-`post_record()` trả bản ghi chuẩn hóa. Giao diện dùng `comment_records` với ID số
-để dựng cây reply, không dùng tên hoặc vị trí text để đoán quan hệ.
+### keywords
 
-Các file `profiles.jsonl`, `groups.jsonl`, `search_results.jsonl` còn lại từ phiên bản cũ
-được giữ để đối chiếu; bản mới không cập nhật chúng. Chạy lệnh xuất lại toàn bộ snapshot
-từ thư mục gốc chứa `main.py`.
+| Cột | Kiểu | Bắt buộc | Mặc định | Khóa chính |
+| --- | --- | --- | --- | --- |
+| `id` | `INTEGER` | Có | — | 1 |
+| `keyword` | `TEXT` | Có | — | — |
+| `keyword_norm` | `TEXT` | Có | — | — |
+| `category` | `TEXT` | Có | — | — |
+| `origin` | `TEXT` | Có | 'user' | — |
+| `enabled` | `INTEGER` | Có | 1 | — |
+| `created_at` | `TEXT` | Có | — | — |
+| `last_used_at` | `TEXT` | Không | — | — |
+| `stats` | `TEXT` | Có | '{}' | — |
 
-```powershell
-.\.venv\Scripts\python.exe .\main.py storage --export-jsonl
-```
+### import_batches
 
-## v5: trinh sát & phát hiện dấu hiệu lừa đảo
+| Cột | Kiểu | Bắt buộc | Mặc định | Khóa chính |
+| --- | --- | --- | --- | --- |
+| `id` | `INTEGER` | Có | — | 1 |
+| `source_id` | `INTEGER` | Có | — | — |
+| `file_name` | `TEXT` | Có | — | — |
+| `file_format` | `TEXT` | Có | — | — |
+| `total_rows` | `INTEGER` | Có | 0 | — |
+| `inserted` | `INTEGER` | Có | 0 | — |
+| `updated` | `INTEGER` | Có | 0 | — |
+| `duplicates` | `INTEGER` | Có | 0 | — |
+| `errors` | `TEXT` | Có | '[]' | — |
+| `imported_at` | `TEXT` | Có | — | — |
 
-Migration `storage/migration_v5.py` dựng lại bảng `sources` (giữ nguyên mọi `id`) để cho phép
-`source_type='dataset'`, và thêm `monitor_enabled`, `collection_status`, `last_error`. File backup
-`posts.before-v5-*.db` được tạo trước khi đổi. Các bảng mới:
+Khóa ngoại: `source_id` → `sources.id` (NO ACTION).
 
-| Bảng | Nội dung |
-|---|---|
-| `keywords` | Bộ từ khóa trinh sát (JOB/INVESTMENT/OTHER), nguồn gốc default/user/expansion, bật/tắt |
-| `keyword_suggestions` | Đề xuất mở rộng truy vấn: PENDING → ACCEPTED/REJECTED (người dùng duyệt) |
-| `detection_rules` | Rule: điều kiện JSON, trọng số, bật/tắt, ưu tiên, nhóm tương đương |
-| `analysis_settings` | Ngưỡng mức rủi ro, hệ số ngữ cảnh cảnh báo, ngưỡng tương đồng… |
-| `post_analysis` | Kết quả tiền xử lý (văn bản chuẩn hóa, OCR gộp, đặc trưng, ngữ cảnh bình luận, hash trùng) |
-| `risk_assessments` | Lịch sử điểm 0–100, mức, rule/bằng chứng, phiên bản thuật toán, snapshot đầu vào/cấu hình; nhãn duyệt nằm ở `labels` từ v7 |
-| `import_batches` | Nhật ký nhập dataset (số dòng thêm/cập nhật/trùng/lỗi) |
+### crawl_runs
 
-Dữ liệu gốc ở `posts`/`media`/`comments` không bị sửa bởi bước phân tích. Chi tiết: [PHAN_TICH_LUA_DAO.md](PHAN_TICH_LUA_DAO.md).
+| Cột | Kiểu | Bắt buộc | Mặc định | Khóa chính |
+| --- | --- | --- | --- | --- |
+| `id` | `INTEGER` | Có | — | 1 |
+| `job_id` | `TEXT` | Không | — | — |
+| `owner_pid` | `INTEGER` | Không | — | — |
+| `started_at` | `TEXT` | Có | — | — |
+| `finished_at` | `TEXT` | Không | — | — |
+| `config` | `TEXT` | Có | — | — |
+| `posts_found` | `INTEGER` | Có | 0 | — |
+| `posts_saved` | `INTEGER` | Có | 0 | — |
+| `posts_filtered` | `INTEGER` | Có | 0 | — |
+| `comments_found` | `INTEGER` | Có | 0 | — |
+| `sources_completed` | `INTEGER` | Có | 0 | — |
+| `sources_failed` | `INTEGER` | Có | 0 | — |
+| `errors` | `INTEGER` | Có | 0 | — |
+| `error_details` | `TEXT` | Có | '[]' | — |
+| `status` | `TEXT` | Có | — | — |
+| `stop_reason` | `TEXT` | Không | — | — |
+
+### post_hits
+
+| Cột | Kiểu | Bắt buộc | Mặc định | Khóa chính |
+| --- | --- | --- | --- | --- |
+| `id` | `INTEGER` | Có | — | 1 |
+| `post_id` | `INTEGER` | Có | — | — |
+| `post_version_id` | `INTEGER` | Không | — | — |
+| `keyword_id` | `INTEGER` | Không | — | — |
+| `source_id` | `INTEGER` | Không | — | — |
+| `run_id` | `INTEGER` | Có | — | — |
+| `discovery_key` | `TEXT` | Có | — | — |
+| `keyword_snapshot` | `TEXT` | Không | — | — |
+| `query_url` | `TEXT` | Không | — | — |
+| `position` | `INTEGER` | Không | — | — |
+| `found_at` | `TEXT` | Có | — | — |
+
+Khóa ngoại: `run_id` → `crawl_runs.id` (NO ACTION), `source_id` → `sources.id` (NO ACTION), `keyword_id` → `keywords.id` (SET NULL), `post_version_id` → `post_versions.id` (NO ACTION), `post_id` → `posts.id` (NO ACTION).
+
+### crawl_observations
+
+| Cột | Kiểu | Bắt buộc | Mặc định | Khóa chính |
+| --- | --- | --- | --- | --- |
+| `id` | `INTEGER` | Có | — | 1 |
+| `run_id` | `INTEGER` | Có | — | — |
+| `post_key` | `TEXT` | Có | — | — |
+| `discovery_key` | `TEXT` | Có | — | — |
+| `outcome` | `TEXT` | Có | — | — |
+| `reason` | `TEXT` | Không | — | — |
+| `found_at` | `TEXT` | Có | — | — |
+
+Khóa ngoại: `run_id` → `crawl_runs.id` (NO ACTION).
+
+### entities
+
+| Cột | Kiểu | Bắt buộc | Mặc định | Khóa chính |
+| --- | --- | --- | --- | --- |
+| `id` | `INTEGER` | Có | — | 1 |
+| `post_id` | `INTEGER` | Không | — | — |
+| `comment_id` | `INTEGER` | Không | — | — |
+| `entity_type` | `TEXT` | Có | — | — |
+| `value_norm` | `TEXT` | Có | — | — |
+| `value_raw` | `TEXT` | Không | — | — |
+| `evidence_source` | `TEXT` | Có | 'post' | — |
+| `extractor_version` | `TEXT` | Có | '1' | — |
+
+Khóa ngoại: `comment_id` → `comments.id` (CASCADE), `post_id` → `posts.id` (CASCADE).
+
+### groq_assessments
+
+| Cột | Kiểu | Bắt buộc | Mặc định | Khóa chính |
+| --- | --- | --- | --- | --- |
+| `id` | `INTEGER` | Có | — | 1 |
+| `post_id` | `INTEGER` | Có | — | — |
+| `data_version` | `INTEGER` | Có | — | — |
+| `created_at` | `TEXT` | Có | — | — |
+| `requested_model` | `TEXT` | Có | — | — |
+| `model` | `TEXT` | Có | — | — |
+| `prompt_version` | `TEXT` | Có | — | — |
+| `prompt_hash` | `TEXT` | Có | — | — |
+| `input_hash` | `TEXT` | Có | — | — |
+| `cache_key` | `TEXT` | Có | — | — |
+| `config_snapshot` | `TEXT` | Có | — | — |
+| `input_snapshot` | `TEXT` | Có | — | — |
+| `result` | `TEXT` | Có | — | — |
+| `usage` | `TEXT` | Có | — | — |
+| `provider` | `TEXT` | Không | — | — |
+| `served_provider` | `TEXT` | Không | — | — |
+| `prompt_text` | `TEXT` | Không | — | — |
+| `lexicon_version` | `TEXT` | Không | — | — |
+| `kb_snapshot` | `TEXT` | Có | '{}' | — |
+| `supersedes_id` | `INTEGER` | Không | — | — |
+
+Khóa ngoại: `supersedes_id` → `groq_assessments.id` (NO ACTION), `post_id` → `posts.id` (CASCADE).
+
+### ai_reviews
+
+| Cột | Kiểu | Bắt buộc | Mặc định | Khóa chính |
+| --- | --- | --- | --- | --- |
+| `id` | `INTEGER` | Có | — | 1 |
+| `assessment_id` | `INTEGER` | Có | — | — |
+| `verdict` | `TEXT` | Có | — | — |
+| `reviewer` | `TEXT` | Có | — | — |
+| `note` | `TEXT` | Có | '' | — |
+| `reviewed_at` | `TEXT` | Có | — | — |
+
+Khóa ngoại: `assessment_id` → `groq_assessments.id` (CASCADE).
+
+### media_processing_runs
+
+| Cột | Kiểu | Bắt buộc | Mặc định | Khóa chính |
+| --- | --- | --- | --- | --- |
+| `id` | `INTEGER` | Có | — | 1 |
+| `media_id` | `INTEGER` | Có | — | — |
+| `status` | `TEXT` | Có | — | — |
+| `stage` | `TEXT` | Có | 'queued' | — |
+| `progress` | `REAL` | Có | 0 | — |
+| `config` | `TEXT` | Có | — | — |
+| `file_hash` | `TEXT` | Có | — | — |
+| `result_metadata` | `TEXT` | Có | '{}' | — |
+| `error` | `TEXT` | Không | — | — |
+| `owner_pid` | `INTEGER` | Không | — | — |
+| `cancel_requested` | `INTEGER` | Có | 0 | — |
+| `created_at` | `TEXT` | Có | — | — |
+| `started_at` | `TEXT` | Không | — | — |
+| `finished_at` | `TEXT` | Không | — | — |
+
+Khóa ngoại: `media_id` → `media.id` (NO ACTION).
+
+### media_segments
+
+| Cột | Kiểu | Bắt buộc | Mặc định | Khóa chính |
+| --- | --- | --- | --- | --- |
+| `id` | `INTEGER` | Có | — | 1 |
+| `run_id` | `INTEGER` | Có | — | — |
+| `position` | `INTEGER` | Có | — | — |
+| `kind` | `TEXT` | Có | — | — |
+| `start_ms` | `INTEGER` | Có | — | — |
+| `end_ms` | `INTEGER` | Có | — | — |
+| `text` | `TEXT` | Có | — | — |
+| `metadata` | `TEXT` | Có | '{}' | — |
+
+Khóa ngoại: `run_id` → `media_processing_runs.id` (NO ACTION).
+
+### raw_observations
+
+| Cột | Kiểu | Bắt buộc | Mặc định | Khóa chính |
+| --- | --- | --- | --- | --- |
+| `id` | `INTEGER` | Có | — | 1 |
+| `post_id` | `INTEGER` | Có | — | — |
+| `post_key` | `TEXT` | Có | — | — |
+| `crawl_run_id` | `INTEGER` | Không | — | — |
+| `kind` | `TEXT` | Có | — | — |
+| `collected_at` | `TEXT` | Có | — | — |
+| `payload_path` | `TEXT` | Có | — | — |
+| `payload_sha256` | `TEXT` | Có | — | — |
+| `collector_version` | `TEXT` | Có | — | — |
+
+### content_fingerprints
+
+| Cột | Kiểu | Bắt buộc | Mặc định | Khóa chính |
+| --- | --- | --- | --- | --- |
+| `id` | `INTEGER` | Có | — | 1 |
+| `post_id` | `INTEGER` | Không | — | — |
+| `media_id` | `INTEGER` | Không | — | — |
+| `algorithm` | `TEXT` | Có | — | — |
+| `value` | `TEXT` | Có | — | — |
+| `locator` | `TEXT` | Có | '' | — |
+| `metadata` | `TEXT` | Có | '{}' | — |
+| `created_at` | `TEXT` | Có | — | — |
+
+Khóa ngoại: `media_id` → `media.id` (CASCADE), `post_id` → `posts.id` (CASCADE).
+
+### analysis_gate_events
+
+| Cột | Kiểu | Bắt buộc | Mặc định | Khóa chính |
+| --- | --- | --- | --- | --- |
+| `id` | `INTEGER` | Có | — | 1 |
+| `post_id` | `INTEGER` | Không | — | — |
+| `data_version` | `INTEGER` | Không | — | — |
+| `input_hash` | `TEXT` | Có | — | — |
+| `decision` | `TEXT` | Có | — | — |
+| `config_snapshot` | `TEXT` | Có | — | — |
+| `created_at` | `TEXT` | Có | — | — |
+
+Khóa ngoại: `post_id` → `posts.id` (NO ACTION).
+
+### media_blobs
+
+| Cột | Kiểu | Bắt buộc | Mặc định | Khóa chính |
+| --- | --- | --- | --- | --- |
+| `id` | `INTEGER` | Có | — | 1 |
+| `media_id` | `INTEGER` | Có | — | — |
+| `file_hash` | `TEXT` | Có | — | — |
+| `file_path` | `TEXT` | Có | — | — |
+| `created_at` | `TEXT` | Có | — | — |
+
+### analysis_raw_refs
+
+| Cột | Kiểu | Bắt buộc | Mặc định | Khóa chính |
+| --- | --- | --- | --- | --- |
+| `assessment_id` | `INTEGER` | Có | — | 1 |
+| `observation_id` | `INTEGER` | Có | — | 2 |
+
+Khóa ngoại: `observation_id` → `raw_observations.id` (NO ACTION), `assessment_id` → `groq_assessments.id` (NO ACTION).
+
+### comment_fingerprints
+
+| Cột | Kiểu | Bắt buộc | Mặc định | Khóa chính |
+| --- | --- | --- | --- | --- |
+| `comment_id` | `INTEGER` | Có | — | 1 |
+| `algorithm` | `TEXT` | Có | — | 2 |
+| `value` | `TEXT` | Có | — | 3 |
+| `created_at` | `TEXT` | Có | — | — |
+
+Khóa ngoại: `comment_id` → `comments.id` (CASCADE).
+
+### media_frames
+
+| Cột | Kiểu | Bắt buộc | Mặc định | Khóa chính |
+| --- | --- | --- | --- | --- |
+| `id` | `INTEGER` | Có | — | 1 |
+| `media_id` | `INTEGER` | Có | — | — |
+| `run_id` | `INTEGER` | Có | — | — |
+| `frame_index` | `INTEGER` | Có | — | — |
+| `t_ms` | `INTEGER` | Có | — | — |
+| `file_path` | `TEXT` | Có | — | — |
+| `phash` | `TEXT` | Không | — | — |
+| `ocr_text` | `TEXT` | Có | '' | — |
+| `regions` | `TEXT` | Có | '[]' | — |
+
+Khóa ngoại: `run_id` → `media_processing_runs.id` (NO ACTION), `media_id` → `media.id` (NO ACTION).
+
+### analysis_media_evidence
+
+| Cột | Kiểu | Bắt buộc | Mặc định | Khóa chính |
+| --- | --- | --- | --- | --- |
+| `id` | `INTEGER` | Có | — | 1 |
+| `assessment_id` | `INTEGER` | Có | — | — |
+| `source_id` | `TEXT` | Có | — | — |
+| `media_id` | `INTEGER` | Có | — | — |
+| `frame_id` | `INTEGER` | Không | — | — |
+| `quote` | `TEXT` | Có | — | — |
+| `location` | `TEXT` | Có | — | — |
+
+Khóa ngoại: `frame_id` → `media_frames.id` (NO ACTION), `media_id` → `media.id` (NO ACTION), `assessment_id` → `groq_assessments.id` (NO ACTION).
+
+### model_calls
+
+| Cột | Kiểu | Bắt buộc | Mặc định | Khóa chính |
+| --- | --- | --- | --- | --- |
+| `id` | `TEXT` | Có | — | 1 |
+| `route_id` | `TEXT` | Có | — | — |
+| `day` | `TEXT` | Có | — | — |
+| `capability` | `TEXT` | Có | — | — |
+| `requested_model` | `TEXT` | Có | — | — |
+| `served_model` | `TEXT` | Không | — | — |
+| `status` | `TEXT` | Có | — | — |
+| `reserved_tokens` | `INTEGER` | Có | 0 | — |
+| `total_tokens` | `INTEGER` | Không | — | — |
+| `started_at` | `TEXT` | Có | — | — |
+| `finished_at` | `TEXT` | Không | — | — |
+| `error_code` | `TEXT` | Không | — | — |
+| `elapsed_ms` | `INTEGER` | Không | — | — |
+| `estimated_cost` | `REAL` | Không | — | — |
+
+### provider_circuits
+
+| Cột | Kiểu | Bắt buộc | Mặc định | Khóa chính |
+| --- | --- | --- | --- | --- |
+| `route_id` | `TEXT` | Có | — | 1 |
+| `failures` | `INTEGER` | Có | 0 | — |
+| `open_until` | `REAL` | Có | 0 | — |
+
+### media_ai_analyses
+
+`id`, `media_id` (khóa ngoại đến media, xóa cùng media khi người dùng xóa dữ liệu), `created_at`, `provider`, `requested_model`, `model`, `profile_id`, `profile_revision`, `prompt_version`, `prompt_hash`, `file_hash`, `input_snapshot`, `result`, `usage`, `call_id`. Ba trường snapshot/result/usage lưu JSON; không lưu key hoặc base64 trong bản ghi phân tích. Chỉ mục `(media_id,id DESC)` dùng để đọc lịch sử. Khi gộp media trùng, chuyển liên kết phân tích sang bản ghi được giữ.
+
+## Ràng buộc và bảo toàn dữ liệu
+
+Raw có trigger chặn sửa/xóa trực tiếp. Media gắn đúng một chủ sở hữu bài/bình luận; dấu vân tay và bằng chứng giữ định vị nguồn. Đánh giá người duyệt có lịch sử và kiểm tra lần phân tích/phiên bản nguồn khi ghi. Chi tiết CHECK/index/trigger nằm trong các file schema SQL và migration được liệt kê ở danh mục dự án.
+
+`data/posts.db` và các file `*.before-v*.db` là dữ liệu độc lập/bản sao phục hồi; không tự xóa hoặc nhập lại. Các trường/snapshot cũ nằm sẵn trong kết quả AI vẫn được giữ nguyên.

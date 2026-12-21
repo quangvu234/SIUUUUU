@@ -1,0 +1,66 @@
+{
+  "version": "editorial-alert-v1",
+  "targets": {
+    "T1": "Đảng, tổ chức Đảng; nêu trực tiếp hoặc xác định rõ qua ngữ cảnh.",
+    "T2": "Nhà nước, bộ máy công quyền; nhận xét chung về bộ máy, hệ thống quản lý.",
+    "T3": "Cơ quan nhà nước cụ thể: Chính phủ, Quốc hội, bộ, ngành, chính quyền, cơ quan công quyền.",
+    "T4": "Chính sách, pháp luật, quyết định công; nội dung hoặc cách ban hành, thực hiện.",
+    "T5": "Lãnh đạo, cán bộ trong vai trò công vụ: chức vụ, quyền hạn, trách nhiệm, hoạt động công.",
+    "T0": "Chưa rõ hoặc ngoài phạm vi; thiếu căn cứ xác định đối tượng."
+  },
+  "labels": {
+    "C1": {"name": "policy_criticism", "description": "Phê bình chính sách hoặc cách thực hiện."},
+    "C2": {"name": "grievance_report", "description": "Phản ánh bất cập, sai sót hoặc thiệt hại liên quan công vụ."},
+    "C3": {"name": "accountability_demand", "description": "Yêu cầu giải thích, điều tra, công khai trách nhiệm hoặc bồi thường."},
+    "C4": {"name": "insult_derogation", "description": "Miệt thị, hạ nhục hoặc cách gọi xúc phạm; không chỉ là bất đồng gay gắt."},
+    "C5": {"name": "misconduct_allegation", "description": "Cáo buộc hoặc quy trách nhiệm về hành vi sai phạm."},
+    "C6": {"name": "broad_generalization", "description": "Khái quát tiêu cực rộng hơn phạm vi bằng chứng được trình bày."},
+    "C7": {"name": "sarcasm_ridicule", "description": "Mỉa mai, chế giễu, ngữ cảnh đủ rõ."},
+    "C8": {"name": "peaceful_action_call", "description": "Kêu gọi kiến nghị, khiếu nại hoặc hành động ôn hòa."},
+    "C9": {"name": "threat_or_violence_call", "description": "Đe dọa gây hại hoặc thúc giục bạo lực; loại trừ đưa tin, phản bác và ẩn dụ rõ ràng."}
+  },
+  "sentiments": ["positive", "neutral", "negative", "mixed", "unclear"],
+  "voices": {
+    "author_endorsed": "Tác giả trực tiếp thể hiện hoặc tán thành.",
+    "quoted_only": "Chỉ trích dẫn.",
+    "reported_event": "Thuật lại.",
+    "rejected_by_author": "Tác giả trích để phản bác.",
+    "unclear": "Chưa xác định."
+  },
+  "body_support": {
+    "supported_in_body": "Phần thân trình bày căn cứ cụ thể; chưa đồng nghĩa căn cứ đã được kiểm chứng.",
+    "partially_supported": "Có căn cứ cho một phần nhận định.",
+    "not_demonstrated_in_body": "Chưa trình bày căn cứ cho sự gắn kết hoặc quy trách nhiệm.",
+    "unclear": "Thiếu nội dung hoặc không xác định được.",
+    "not_applicable": "Không có tiêu đề hoặc không có nhận định cần đối chiếu."
+  },
+  "decisions": {
+    "ALERT": "Có biểu đạt tiêu cực rõ hướng tới T1–T5, trong tiêu đề, thân bài hoặc nội dung trích dẫn.",
+    "CONTEXT_REVIEW": "Có dấu hiệu nhưng đối tượng, sắc thái hoặc ngữ cảnh chưa rõ.",
+    "NO_ALERT": "Không phát hiện nội dung tiêu cực thuộc phạm vi."
+  },
+  "priorities": {
+    "P1": "Đe dọa hoặc kêu gọi bạo lực cụ thể.",
+    "P2": "Cáo buộc sai phạm cụ thể; hoặc tiêu đề quy trách nhiệm sai phạm nhưng phần thân chưa chứng minh.",
+    "P3": "Cảnh báo tiêu cực còn lại.",
+    "NONE": "Không cảnh báo."
+  },
+  "claim_kinds": ["factual", "legal_interpretation"],
+  "claim_status": ["unverified", "supported", "contradicted", "insufficient_context"],
+  "certainty": ["high", "medium", "low"],
+  "scope": ["in_scope", "out_of_scope", "unclear"],
+  "title_origin": ["provided", "inferred", "absent"],
+  "source_fields": ["title", "text", "image_ocr", "transcript", "shared_post_text", "author_comment_on_share"],
+  "summary_max_characters": 400,
+  "reason_max_characters": 1200,
+  "max_targets": 8,
+  "max_findings": 16,
+  "max_claims": 8,
+  "max_limitations": 8,
+  "max_questions": 8,
+  "label_to_suggested": {
+    "ALERT": "needs_verification",
+    "CONTEXT_REVIEW": "insufficient_data",
+    "NO_ALERT": "no_claims"
+  }
+}

@@ -1,19 +1,30 @@
-<section class="ai-layout">
-  <aside class="panel card ai-connection">
-    <header class="card-head"><div><h2>1. Kết nối AI</h2><p class="card-sub">Kết nối FreeLLMAPI để dùng model và profile đã cấu hình.</p></div></header>
+<section class="ai-layout"><div class="ai-connection-picker"><label for="ai-profile-picker">Cấu hình kết nối cho bài này</label><div><select id="ai-profile-picker" aria-label="Chọn cấu hình AI"></select><a href="/ai-config">Quản lý cấu hình</a></div></div>
+  <details id="ai-connection" class="panel card ai-connection">
+    <summary><strong>Cấu hình kết nối AI</strong><span id="ai-connection-model" class="muted">Đang kiểm tra cấu hình…</span></summary>
     <p id="ai-status" class="ai-status" role="status">Đang đọc cấu hình…</p>
     <form id="ai-config" class="ai-form" autocomplete="off">
+      <label for="ai-provider">Gateway AI</label><select id="ai-provider"><option value="freellmapi">FreeLLMAPI</option><option value="9router">9Router</option><option value="openai">OpenAI compatible</option></select>
       <label for="ai-base-url">OpenAI base URL</label><input id="ai-base-url" type="url" value="http://127.0.0.1:31415/v1" spellcheck="false" required>
-      <p class="muted">Sao chép từ Keys → Unified API key trong FreeLLMAPI.</p>
-      <label for="ai-key">Unified API key FreeLLMAPI</label>
+      <p id="ai-endpoint-help" class="muted">Sao chép địa chỉ API và key từ gateway bạn dùng.</p>
+      <label id="ai-key-label" for="ai-key">API key của gateway</label>
       <input id="ai-key" name="api_key" type="password" autocomplete="new-password" spellcheck="false" placeholder="Nhập Unified API key">
       <p class="muted" id="ai-key-help">Key chỉ được gửi tới backend cục bộ, không trả lại trình duyệt.</p>
       <label for="ai-model">Model hoặc profile</label><input id="ai-model" value="auto" list="ai-available-models" spellcheck="false" required><datalist id="ai-available-models"></datalist>
-      <p class="muted">Dùng auto, auto:scam-fast, auto:scam-deep hoặc ID model trong FreeLLMAPI.</p>
+      <select id="ai-model-picker" aria-label="Chọn model từ gateway" hidden><option value="">Chọn model từ gateway…</option></select>
+      <p id="ai-model-help" class="muted">Lưu kết nối rồi bấm Kiểm tra kết nối để lấy danh sách model.</p>
       <details><summary>Tùy chọn gửi dữ liệu</summary><div class="ai-form">
+        <div id="ai-legacy-options" class="ai-form">
+        <label class="ai-checkbox"><input id="ai-two-axis" type="checkbox"> Phân tích hai trục: tín hiệu nội dung và tuyên bố cần kiểm chứng</label>
+        <label class="ai-checkbox"><input id="ai-two-axis-consensus" type="checkbox"> Với bài khó, chạy checklist 3 lượt để so sánh (dùng thêm quota)</label>
+        <p class="muted">Chế độ hai trục gọi checklist trước, chỉ trích tuyên bố khi có yếu tố thực tế. Quy tắc backend tính ưu tiên; uncertainty là định tính. Khi đánh giá nên dùng một ID model cụ thể.</p>
+        <label class="ai-checkbox"><input id="ai-auto-repair" type="checkbox" checked> Tự hiệu chỉnh phản hồi sai (tối đa 1 yêu cầu AI bổ sung, có thể dùng thêm token)</label>
+        </div>
         <label class="ai-checkbox"><input id="ai-redact" type="checkbox" checked> Che SĐT, email, STK có tiền tố; link chỉ giữ tên miền</label>
         <label class="ai-checkbox"><input id="ai-comments" type="checkbox" checked> Kèm bình luận khớp URL tài khoản tác giả và chữ OCR của chúng</label>
-        <label class="ai-checkbox"><input id="ai-auto-repair" type="checkbox" checked> Tự hiệu chỉnh phản hồi sai (tối đa 1 yêu cầu AI bổ sung, có thể dùng thêm token)</label>
+        <label class="ai-checkbox"><input id="ai-comment-sentiment" type="checkbox" checked> Phân tích riêng thái độ bình luận của tất cả người tham gia</label>
+        <label for="ai-comment-limit">Số bình luận văn bản tối đa mỗi bài</label><input id="ai-comment-limit" type="number" min="1" max="200" value="100" required>
+        <p class="muted">Thêm tối đa một lượt AI khi có bình luận phù hợp. Chỉ thống kê bình luận thực sự đã gửi, trong giới hạn ký tự mỗi yêu cầu; không tự phân tích lại bài cũ.</p>
+        <label class="ai-checkbox"><input id="ai-gate" type="checkbox" checked> Kiểm tra chất lượng đầu vào trước khi phân tích tự động</label>
         <label for="ai-limit">Giới hạn ký tự mỗi yêu cầu</label><input id="ai-limit" type="number" min="2000" max="20000" step="1000" value="12000" required>
         <label for="ai-timeout">Thời gian chờ (giây)</label><input id="ai-timeout" type="number" min="5" max="90" value="90" required>
       </div></details>
@@ -21,35 +32,50 @@
       <button id="ai-test" type="button" class="secondary-button">Kiểm tra kết nối</button>
       <button id="ai-clear-key" type="button" class="text-button">Xóa key đã lưu</button>
     </form>
-    <p class="muted">Kiểm tra kết nối chỉ đọc danh sách model. Khi bấm phân tích qua FreeLLMAPI, gateway chuyển văn bản đến nhà cung cấp trong chuỗi bạn đã bật. Hãy xem trước dữ liệu sẽ gửi.</p>
-  </aside>
+    <p class="muted">Kiểm tra kết nối chỉ đọc danh sách model. Khi bấm phân tích, gateway đã chọn chuyển văn bản đến nhà cung cấp bạn cấu hình. Hãy xem trước dữ liệu sẽ gửi.</p>
+  </details>
   <div class="ai-workspace">
     <article class="panel card">
-      <header class="card-head"><div><h2>2. Chọn nội dung</h2><p class="card-sub">Chọn bài để AI phân tích ngữ cảnh và trích dẫn bằng chứng.</p></div></header>
+      <p id="ai-profile" class="muted" hidden>Tiêu chí nội dung T0–T5 / C1–C9 · Một lượt AI cho mỗi bài · Người dùng duyệt kết quả.</p>
+      <div class="signal-legend" aria-label="Ý nghĩa màu trạng thái"><span class="signal-alert">Cảnh báo</span><span class="signal-context">Cần thêm ngữ cảnh</span><span class="signal-clear">Bình thường</span></div>
+      <div class="ai-task-tabs" role="tablist" aria-label="Cách phân tích">
+        <button id="ai-single-tab" type="button" role="tab" aria-selected="true" aria-controls="ai-single-panel">Một bài</button>
+        <button id="ai-batch-tab" type="button" role="tab" aria-selected="false" aria-controls="ai-batch-panel" tabindex="-1">Theo lượt thu thập</button>
+      </div>
+      <div id="ai-single-panel" role="tabpanel" aria-labelledby="ai-single-tab">
       <form id="ai-analyze" class="ai-form">
-        <label for="ai-mode">Nguồn nội dung</label><select id="ai-mode"><option value="saved">Bài đã thu thập</option><option value="paste">Dán văn bản để thử</option></select>
+        <div class="ai-source-picker"><label for="ai-mode">Nguồn nội dung</label><select id="ai-mode"><option value="saved">Bài đã thu thập</option><option value="paste">Dán văn bản để thử</option></select></div>
         <div id="ai-saved" class="ai-form">
-          <label for="ai-search">Tìm bài theo nội dung / tác giả</label><div class="ai-actions"><input id="ai-search" type="search" placeholder="Nhập nội dung cần tìm"><button id="ai-search-button" type="button" class="secondary-button">Tìm bài</button></div>
-          <label for="ai-post">Bài viết trong database</label><select id="ai-post"><option value="">Đang tải bài…</option></select>
+          <label for="ai-post">Bài viết cần phân tích</label><select id="ai-post"><option value="">Đang tải bài…</option></select>
+          <details class="ai-search-options"><summary>Tìm bài khác</summary><div class="ai-form">
+          <label for="ai-search">Tìm theo nội dung / tác giả</label><div class="ai-actions"><input id="ai-search" type="search" placeholder="Nhập nội dung cần tìm"><button id="ai-search-button" type="button" class="secondary-button">Tìm bài</button></div>
           <div class="ai-actions ai-pagination"><button id="ai-prev" type="button" class="secondary-button" disabled>Trang trước</button><span id="ai-page-info" class="muted" role="status">Đang tải…</span><button id="ai-next" type="button" class="secondary-button" disabled>Trang sau</button></div>
-          <a id="ai-review-link" href="/analysis/results">Xem bài và bằng chứng</a>
+          </div></details>
+          <a id="ai-post-link" class="link-button" href="/posts">Xem bài và bằng chứng</a>
         </div>
         <div id="ai-paste" class="ai-form" hidden><label for="ai-text">Văn bản cần phân tích</label><textarea id="ai-text" rows="7" maxlength="20000" placeholder="Dán nội dung bài viết…"></textarea><p class="muted">Kết quả thử được giữ tạm trong bộ nhớ máy chủ, không ghi vào database.</p></div>
-        <div class="ai-actions"><button id="ai-preview" type="button" class="secondary-button">Xem nội dung sẽ gửi</button><button id="ai-run" type="submit" class="primary-button">Phân tích bằng AI</button></div>
+        <div class="ai-actions"><button id="ai-run" type="submit" class="primary-button">Phân tích bằng AI</button><button id="ai-preview" type="button" class="text-button">Xem nội dung sẽ gửi</button></div>
         <p id="ai-dirty" class="muted" hidden>Bạn đã đổi cấu hình. Hãy lưu trước khi phân tích.</p>
       </form>
       <div id="ai-preview-result" hidden></div>
-      <section class="ai-batch" aria-labelledby="ai-batch-title">
-        <h3 id="ai-batch-title">Phân tích tất cả bài viết</h3>
-        <p class="muted">Lấy toàn bộ bài tại lúc bắt đầu, gồm cả bài cũ ngoài trang đang xem và ngoài kết quả tìm kiếm. Dùng lại cache; các yêu cầu mới dùng hạn mức AI của bạn. Hàng đợi vẫn chạy khi đóng tab nếu server còn mở.</p>
-        <div class="ai-actions"><button id="ai-batch-start" type="button" class="primary-button" disabled>Phân tích tất cả bài viết</button><button id="ai-batch-pause" type="button" class="secondary-button" hidden>Tạm dừng</button><button id="ai-batch-resume" type="button" class="secondary-button" hidden>Tiếp tục</button><button id="ai-batch-retry" type="button" class="secondary-button" hidden>Thử lại bài lỗi</button></div>
+      </div>
+      <section id="ai-batch-panel" class="ai-batch" role="tabpanel" aria-labelledby="ai-batch-tab" hidden>
+        <h2 id="ai-batch-title">Phân tích theo lượt thu thập</h2><p id="ai-batch-summary" class="muted">Chọn lượt thu thập để phân tích bài còn thiếu kết quả.</p><div class="ai-batch-body">
+        <label for="ai-batch-profile">Cấu hình AI cho hàng đợi mới</label><select id="ai-batch-profile" aria-label="Cấu hình AI cho hàng đợi"></select><label for="ai-batch-run">Phạm vi phân tích</label><select id="ai-batch-run"><option value="">Toàn bộ dữ liệu · chỉ bài chưa phân tích</option></select>
+        <label><input id="ai-batch-include-stale" type="checkbox"> Bao gồm bài cần phân tích lại vì nội dung đã thay đổi</label>
+        <p id="ai-batch-selection" class="muted" role="status">Đang đếm bài chưa phân tích…</p>
+        <details class="ai-batch-help"><summary>Cách chọn bài</summary><p class="muted">Mặc định chỉ chọn bài chưa từng có kết quả AI; bỏ qua bài đã phân tích. Tiếp tục dùng hàng đợi đã lưu; bắt đầu tạo hàng đợi theo lựa chọn mới. Hàng đợi tiếp tục chạy khi đóng tab nếu máy chủ còn mở.</p></details>
+        <div class="ai-actions"><button id="ai-batch-start" type="button" class="primary-button" disabled>Phân tích bài chưa phân tích</button><button id="ai-batch-pause" type="button" class="secondary-button" hidden>Tạm dừng</button><button id="ai-batch-resume" type="button" class="secondary-button" hidden>Tiếp tục</button><button id="ai-batch-retry" type="button" class="secondary-button" hidden>Thử lại bài lỗi</button></div>
         <p id="ai-batch-retry-help" class="muted" hidden>Thử lại bài lỗi và xử lý tiếp các bài còn chờ bằng cấu hình hiện tại. Giữ kết quả thành công, không gửi lại các bài đó. Các yêu cầu mới có thể dùng token.</p>
-        <p id="ai-batch-status" role="status">Chưa có lượt phân tích tất cả.</p>
-        <progress id="ai-batch-progress" value="0" max="1" aria-label="Tiến độ phân tích tất cả"></progress>
-        <p id="ai-batch-counts" class="muted"></p><p id="ai-batch-message" class="muted"></p>
+        <p id="ai-batch-status" role="status">Chưa có hàng đợi phân tích.</p>
+        <p id="ai-batch-scope" class="muted" hidden></p>
+        <progress id="ai-batch-progress" value="0" max="1" aria-label="Tiến độ phân tích hàng đợi"></progress>
+        <p id="ai-batch-message" class="muted"></p>
+        <details class="ai-batch-diagnostics"><summary>Chi tiết tiến độ và lỗi</summary><p id="ai-batch-counts" class="muted"></p>
         <div id="ai-batch-errors"></div>
-      </section>
+        </details>
+      </div></section>
     </article>
-    <article class="panel card"><header class="card-head"><div><h2>3. Kết quả phân tích AI</h2><p class="card-sub">Nhận định, lý do và bằng chứng được lưu theo từng lần phân tích.</p></div></header><p id="ai-error" class="ai-status" role="alert" hidden></p><div id="ai-result" aria-live="polite"><p class="empty">Chọn bài để xem lịch sử hoặc bấm phân tích.</p></div></article>
+    <article id="ai-result-panel" class="panel card"><header class="card-head"><div><h2>Kết quả phân tích</h2></div></header><p id="ai-error" class="ai-status" role="alert" hidden></p><div id="ai-result" aria-live="polite"><p class="empty">Chọn bài để xem kết quả hoặc bắt đầu phân tích.</p></div></article>
   </div>
 </section>

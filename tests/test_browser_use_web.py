@@ -49,7 +49,7 @@ class BrowserUseWebTests(PersistenceFixture, unittest.TestCase):
         self.settings.return_value["api_key"] = ""
         status, error = self.request({"sources": "test", "crawler": "browser_use"})
         self.assertEqual(status, 400)
-        self.assertIn("Unified API key", error["error"])
+        self.assertIn("API key", error["error"])
         self.assertEqual(self.jobs.configs, [])
         self.assertEqual(self.request()[0], 200)
         self.assertEqual(self.request({"sources": "test", "crawler": "dom", "analysis_mode": "none"})[0], 202)
@@ -70,6 +70,7 @@ class BrowserUseWebTests(PersistenceFixture, unittest.TestCase):
                 page.locator("#sources").fill("việc làm online")
                 expect(page.locator('input[name="crawler"][value="dom"]')).to_be_checked()
                 expect(page.locator("#browser-use-options")).to_be_hidden()
+                page.locator('#open-crawl-config').click()
                 page.locator('input[name="crawler"][value="browser_use"]').check()
                 expect(page.locator("#browser-use-status")).to_contain_text("đã sẵn sàng")
                 expect(page.locator('input[name="crawler"]:checked')).to_have_count(1)
@@ -84,6 +85,7 @@ class BrowserUseWebTests(PersistenceFixture, unittest.TestCase):
                 target = self.data / "ui-preview/browser-use-mobile.png"
                 target.parent.mkdir(parents=True, exist_ok=True)
                 page.screenshot(path=str(target), full_page=True)
+                page.locator('#apply-crawl-config').click()
                 page.locator("#start-button").click()
                 expect(page.locator("#job-badge")).to_have_text("Đang thu thập")
                 sent, = self.jobs.configs

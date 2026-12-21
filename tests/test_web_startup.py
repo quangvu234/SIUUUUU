@@ -8,6 +8,14 @@ from fb_scraper.web import server, startup
 
 
 class WebStartupTests(unittest.TestCase):
+    def test_stale_server_is_recognized_and_restart_is_explained(self):
+        running = {**startup.identity(), 'revision': 'previous-source'}
+        with patch.object(startup, '_json', return_value=(200, running)), \
+             redirect_stdout(io.StringIO()) as output:
+            self.assertTrue(startup.reuse_ui(8765, False, Mock()))
+        self.assertIn('mã cũ', output.getvalue())
+        self.assertIn('Ctrl+C', output.getvalue())
+
     def test_matching_health_is_reused_and_open_runs_in_foreground(self):
         with patch.object(startup, "_json", return_value=(200, startup.identity())), \
              patch.object(server, "AppServer") as create, \
@@ -40,9 +48,13 @@ class WebStartupTests(unittest.TestCase):
         for result in ((200, {"app": "other"}), (200, {**startup.identity(), "workspace": "other"}),
                        (200, None), (None, None), (302, None)):
             with self.subTest(result=result), patch.object(startup, "_json", return_value=result):
-                self.assertFalse(startup.existing_ui(8765))
+                opener = Mock()
+                self.assertFalse(startup.reuse_ui(8765, True, opener))
+                opener.assert_not_called()
         with patch.object(startup, "_json", side_effect=[(404, None), (200, {"stats": {}})]):
-            self.assertFalse(startup.existing_ui(8765))
+            opener = Mock()
+            self.assertFalse(startup.reuse_ui(8765, True, opener))
+            opener.assert_not_called()
 
     def test_bind_race_rechecks_existing_server_without_opening_database(self):
         with patch.object(startup, "reuse_ui", side_effect=[False, True]) as reuse, \

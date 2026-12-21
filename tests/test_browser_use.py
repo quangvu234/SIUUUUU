@@ -149,7 +149,7 @@ class BrowserUsePipelineTests(PersistenceFixture, unittest.IsolatedAsyncioTestCa
         self.assertEqual(code, 0)
         called.assert_awaited_once()
         self.assertEqual(called.call_args.args[2:4], ("auto:browser-agent", 10))
-        self.assertEqual(self.db.execute("SELECT count(*) FROM risk_assessments").fetchone()[0], 0)
+        self.assertRetiredStorageAbsent(self.db)
         self.assertEqual(self.db.execute("SELECT count(*) FROM groq_assessments").fetchone()[0], 0)
         saved = json.loads(self.db.execute("SELECT config FROM crawl_runs").fetchone()[0])
         self.assertEqual(saved["crawler"], "browser_use")

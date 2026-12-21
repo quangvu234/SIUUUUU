@@ -23,14 +23,23 @@ class ReferenceTests(unittest.TestCase):
         self.assertEqual(checked["evidence"], [{"source_id": "ocr:12", "quote": self.segments[-1]["text"]}])
         self.assertNotIn("quote_id", str(checked))
 
-    def test_unknown_cross_source_and_mixed_evidence_are_rejected(self):
+    def test_unknown_cross_source_and_ambiguous_evidence_are_rejected(self):
         for evidence in ([{"source_id": "ocr:12", "quote_id": "e999999"}],
                          [{"source_id": "post", "quote_id": self.quotes[-1]["quote_id"]}],
-                         [{"source_id": "ocr:12", "quote_id": self.quotes[-1]["quote_id"], "quote": "invented"}],
-                         [{"source_id": "post", "quote": "Nạp tiền."},
-                          {"source_id": "ocr:12", "quote_id": self.quotes[-1]["quote_id"]}]):
+                         [{"source_id": "ocr:12", "quote_id": self.quotes[-1]["quote_id"], "quote": "invented"}]):
             with self.subTest(evidence=evidence), self.assertRaises(contracts.ResponseValidationError):
                 contracts.validate(json.dumps(result("unused", evidence=evidence)), self.segments)
+
+    def test_mixed_reference_and_direct_quotes_are_independently_checked(self):
+        evidence = [{"source_id": "post", "quote": "Nạp tiền."},
+                    {"source_id": "ocr:12", "quote_id": self.quotes[-1]["quote_id"]}]
+        checked = contracts.validate(json.dumps(result("unused", evidence=evidence)), self.segments)
+        self.assertEqual(checked["evidence"][0]["quote"], "Nạp tiền.")
+        self.assertEqual(checked["evidence"][1]["quote"], self.segments[-1]["text"])
+        evidence[0]["quote"] = "Đoạn bịa đặt."
+        with self.assertRaises(contracts.ResponseValidationError) as error:
+            contracts.validate(json.dumps(result("unused", evidence=evidence)), self.segments)
+        self.assertEqual(error.exception.code, "evidence_quote")
 
     def test_catalog_preserves_all_nonwhitespace_characters_order_and_sources(self):
         text = ("Không nạp tiền. Đề phòng!\n" + "Nội dung 500.000 đồng. " * 100
@@ -65,7 +74,7 @@ class ReferenceTests(unittest.TestCase):
             with self.subTest(intent=intent), self.assertRaises(contracts.ResponseValidationError) as error:
                 contracts.validate(json.dumps(self.response(intent=intent)), self.segments)
             self.assertEqual(error.exception.code, "response_schema")
-            self.assertIn("job_seeking", str(error.exception))
+            self.assertIn("news", str(error.exception))
             self.assertNotIn("private-intent-value", str(error.exception))
         for intent in contracts.Result.model_fields["intent"].annotation.__args__:
             self.assertEqual(contracts.validate(json.dumps(self.response(intent=intent)), self.segments)["intent"], intent)

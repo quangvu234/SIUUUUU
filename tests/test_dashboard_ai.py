@@ -9,15 +9,15 @@ from playwright.sync_api import expect, sync_playwright
 
 from fb_scraper.analysis.ai import client
 from fb_scraper.browser.launcher import find_chrome
-from fb_scraper.storage import database as storage
+from fb_scraper.storage import ai_reviews, database as storage
 from fb_scraper.web.dashboard.service import dashboard
 from fb_scraper.web.server import AppServer
 from tests.persistence_fixtures import PersistenceFixture
 from tests.test_web import FakeJobs
 
 
-def assessment(db, post_id, label="scam", evidence=True):
-    result = {"intent": "recruitment", "suggested_label": label,
+def assessment(db, post_id, label="needs_verification", evidence=True):
+    result = {"intent": "news", "topics": ["society"], "claims": [], "suggested_label": label,
               "reason": "Có yêu cầu nạp tiền trước khi làm việc.",
               "evidence": [{"source_id": "post", "quote": "Nạp tiền để nhận hoa hồng."}] if evidence else [],
               "missing_information": ["Cần kiểm tra đơn vị tuyển dụng."]}
@@ -26,6 +26,17 @@ def assessment(db, post_id, label="scam", evidence=True):
             prompt_version,prompt_hash,input_hash,cache_key,config_snapshot,input_snapshot,result,usage)
             SELECT id,data_version,'2026-12-09','auto:scam-deep','test-model','test','hash','input','cache',
             '{}','{}',?,'{}' FROM posts WHERE id=?""", (json.dumps(result), post_id))
+
+
+def editorial_assessment(db, post_id, decision='ALERT', priority='P2'):
+    assessment(db,post_id)
+    identity=db.execute('SELECT max(id) FROM groq_assessments').fetchone()[0]
+    value=json.loads(db.execute('SELECT result FROM groq_assessments WHERE id=?',(identity,)).fetchone()[0])
+    value.update(analysis_version='editorial-alert-v1',summary=value['reason'],targets=[],findings=[],limitations=[],reviewer_questions=[])
+    value['alert']={'decision':decision,'priority':priority,'certainty':'medium','reason':value['reason'],'negative_content_origin':[]}
+    with db:
+        db.execute("UPDATE groq_assessments SET prompt_version='editorial-alert-v1',result=? WHERE id=?",(json.dumps(value),identity))
+    return identity
 
 
 class DashboardAITests(PersistenceFixture, unittest.TestCase):
@@ -43,8 +54,8 @@ class DashboardAITests(PersistenceFixture, unittest.TestCase):
     def test_ai_counts_and_warnings_are_read_only_and_latest_only(self):
         assessment(self.db, self.ids[0])
         assessment(self.db, self.ids[0])
-        assessment(self.db, self.ids[1], "legit", False)
-        assessment(self.db, self.ids[2], "uncertain")
+        assessment(self.db, self.ids[1], "no_claims", False)
+        assessment(self.db, self.ids[2], "insufficient_data")
         before = self.db.total_changes
         report = self.report()
         m = report["metrics"]
@@ -56,11 +67,34 @@ class DashboardAITests(PersistenceFixture, unittest.TestCase):
         self.assertEqual(alert["ai_quote"], "Nạp tiền để nhận hoa hồng.")
         self.assertEqual(alert["ai_evidence_count"], 1)
         self.assertEqual(self.db.total_changes, before)
-        self.assertEqual(self.db.execute("SELECT count(*) FROM labels").fetchone()[0], 0)
+        self.assertRetiredStorageAbsent(self.db)
         self.provider.assert_not_called()
-        assessment(self.db, self.ids[0], "legit")
+        assessment(self.db, self.ids[0], "no_claims")
         self.assertEqual(self.report()["metrics"]["flagged"], 0)
         self.assertEqual(self.report()["alerts"], [])
+
+    def test_alert_table_is_editorial_only_current_latest_paginated_and_priority_sorted(self):
+        editorial_assessment(self.db,self.ids[0])
+        editorial_assessment(self.db,self.ids[0],'NO_ALERT','NONE')
+        editorial_assessment(self.db,self.ids[1],'CONTEXT_REVIEW','P3')
+        editorial_assessment(self.db,self.ids[2])
+        storage.save_post(self.db,{'post_id':'ai-2','text':'Nội dung đã đổi sau phân tích.'})
+        assessment(self.db,self.ids[3])
+        for number in range(13):
+            identity=storage.save_post(self.db,{'post_id':f'table-{number}','text':f'Bài mẫu {number}'})
+            editorial_assessment(self.db,identity,priority='P1' if number==0 else 'P2')
+        before=self.db.total_changes
+        first=self.report()['alert_table'];second=self.report(alert_page=['2'])['alert_table']
+        self.assertEqual((first['total'],len(first['items']),len(second['items'])),(13,10,3))
+        self.assertEqual(first['items'][0]['editorial_priority'],'P1')
+        items=first['items']+second['items']
+        self.assertEqual(len({item['post_id'] for item in items}),13)
+        self.assertTrue(all(item['editorial_decision']=='ALERT' and item['post_id'] not in self.ids for item in items))
+        self.assertEqual(self.report(alert_page=['999'])['alert_table']['page'],2)
+        for page in ('0','-1','abc','1000001'):
+            with self.assertRaises(ValueError):self.report(alert_page=[page])
+        self.assertEqual(self.db.total_changes,before)
+        self.provider.assert_not_called()
 
 
     def test_content_change_excludes_stale_ai_until_new_assessment(self):
@@ -74,24 +108,56 @@ class DashboardAITests(PersistenceFixture, unittest.TestCase):
         self.assertEqual(self.report()["metrics"]["ai_stale"], 0)
         self.assertEqual(self.report()["metrics"]["flagged"], 1)
 
+    def test_final_reviews_leave_pending_queue_and_latest_review_controls_reopening(self):
+        identity=editorial_assessment(self.db,self.ids[0])
+        def save(verdict,expected):
+            return ai_reviews.save({'assessment_id':identity,'expected_review_id':expected,'verdict':verdict})['human_review']['id']
+        self.assertEqual(self.report()['alert_table']['total'],1)
+        review=save('needs_evidence',None)
+        self.assertEqual(self.report()['metrics']['editorial_pending'],1)
+        review=save('correct',review)
+        report=self.report()
+        self.assertEqual((report['alert_table']['total'],report['alert_table']['items']),(0,[]))
+        self.assertEqual((report['metrics']['editorial_pending'],report['metrics']['editorial_alert']),(0,1))
+        review=save('incorrect',review)
+        self.assertEqual(self.report()['alert_table']['total'],0)
+        save('pending',review)
+        self.assertEqual(self.report()['alert_table']['total'],1)
+        old=self.report()['alert_table']['items'][0]['human_review']['id']
+        save('correct',old)
+        editorial_assessment(self.db,self.ids[0])
+        current=self.report()['alert_table']
+        self.assertEqual(current['total'],1)
+        self.assertIsNone(current['items'][0]['human_review'])
+        self.provider.assert_not_called()
+
+    def test_completing_last_row_on_last_page_clamps_page_and_count(self):
+        for number in range(11):
+            identity=storage.save_post(self.db,{'post_id':f'close-{number}','text':'Bài mẫu.'})
+            editorial_assessment(self.db,identity)
+        last=self.report(alert_page=['2'])['alert_table']['items'][0]
+        ai_reviews.save({'assessment_id':last['assessment_id'],'expected_review_id':None,'verdict':'incorrect'})
+        table=self.report(alert_page=['2'])['alert_table']
+        self.assertEqual((table['total'],table['page'],len(table['items'])),(10,1,10))
+
     def test_all_three_groups_have_independent_previews_and_ignore_stale_or_superseded_results(self):
         saved = {}
-        for label, count in (("scam", 12), ("uncertain", 8), ("legit", 6)):
+        for label, count in (("needs_verification", 12), ("insufficient_data", 8), ("no_claims", 6)):
             saved[label] = []
             for number in range(count):
                 identity = storage.save_post(self.db, {"post_id": f"{label}-{number}", "text": "Nội dung mẫu"})
                 saved[label].append(identity)
                 assessment(self.db, identity, label)
-        assessment(self.db, saved["scam"][0], "legit")
-        storage.save_post(self.db, {"post_id": "uncertain-0", "text": "Nội dung đã thay đổi"})
+        assessment(self.db, saved["needs_verification"][0], "no_claims")
+        storage.save_post(self.db, {"post_id": "insufficient_data-0", "text": "Nội dung đã thay đổi"})
         changes = self.db.total_changes
         groups = self.report()["assessment_groups"]
-        self.assertEqual([group["level"] for group in groups], ["HIGH", "MEDIUM", "LOW"])
+        self.assertEqual([group["level"] for group in groups], ["REVIEW", "UNKNOWN", "NO_CLAIMS"])
         self.assertEqual([group["total"] for group in groups], [11, 7, 7])
         self.assertEqual([len(group["items"]) for group in groups], [5, 5, 5])
         identities = [item["post_id"] for group in groups for item in group["items"]]
         self.assertEqual(len(identities), len(set(identities)))
-        self.assertNotIn(saved["uncertain"][0], identities)
+        self.assertNotIn(saved["insufficient_data"][0], identities)
         for group in groups:
             self.assertTrue(all(item["ai_label"] == group["label"] for item in group["items"]))
         self.assertEqual(self.db.total_changes, changes)
@@ -145,81 +211,107 @@ class DashboardAIUITests(PersistenceFixture, unittest.TestCase):
         self.errors = []
         self.page.on("pageerror", lambda error: self.errors.append(str(error)))
 
-    def test_dashboard_ai_only_warning_opens_saved_evidence_without_inference(self):
-        self.page.goto(self.base + "/dashboard?period=all")
-        expect(self.page.locator(".metric-value").nth(2)).to_have_text("1")
-        expect(self.page.locator("#ai-summary")).to_contain_text("Có dấu hiệu lừa đảo")
-        expect(self.page.locator("#dashboard-alert-list")).to_contain_text("Nạp tiền để nhận hoa hồng.")
-        expect(self.page.locator("#risk-note")).to_contain_text("0 bài chưa có kết quả AI")
-        target = self.data / "ui-preview/dashboard-ai.png"
-        target.parent.mkdir(parents=True, exist_ok=True)
-        self.page.screenshot(path=str(target), full_page=True)
-        with self.page.expect_download() as event:
-            self.page.locator("#export-report").click()
-        with event.value.path().open(encoding="utf-8-sig", newline="") as handle:
-            rows = list(csv.reader(handle))
-        self.assertIn(["Thống kê", "Bài gắn cờ", "1", ""], rows)
-        self.assertIn(["Thống kê", "Bài đã phân tích", "1", ""], rows)
-        self.page.locator(".dash-alert-title").click()
-        expect(self.page.get_by_role("tab", name="Phân tích AI", exact=True)).to_have_attribute("aria-selected", "true")
-        expect(self.page.locator(".ai-inline-result .ai-quote")).to_contain_text("Nạp tiền để nhận hoa hồng.")
-        expect(self.page.locator(".ai-inline-result")).to_contain_text("Nội dung bài viết · post")
-        expect(self.page.locator(".ai-inline-result")).to_contain_text("Cần kiểm tra đơn vị tuyển dụng.")
-        self.provider.assert_not_called()
-        self.assertEqual(self.errors, [])
-
+    def test_dashboard_opens_review_queue_and_exports_actual_counts_without_inference(self):
+        editorial_assessment(self.db,self.identity)
+        self.page.goto(self.base+'/dashboard?period=all')
+        expect(self.page.locator('.dash-metric')).to_have_count(4)
+        expect(self.page.locator('.metric-value').first).to_have_text('1')
+        expect(self.page.locator('#data-progress')).to_contain_text('Đã thu thập')
+        with self.page.expect_download() as event:self.page.locator('#export-report').click()
+        with event.value.path().open(encoding='utf-8-sig',newline='') as handle:rows=list(csv.reader(handle))
+        for row in [['Cảnh báo','1'],['Tổng số bài viết','1'],['Chưa phân tích','0']]:self.assertIn(row,rows)
+        self.page.locator('#dashboard-alert-list a').first.click()
+        self.page.get_by_role('tab',name='Phân tích & bằng chứng',exact=True).click()
+        expect(self.page.locator('#queue-decision')).to_contain_text('Có yêu cầu nạp tiền trước khi làm việc.')
+        self.provider.assert_not_called();self.assertEqual(self.errors,[])
 
     def test_old_empty_evidence_and_html_are_displayed_honestly_as_text(self):
-        assessment(self.db, self.identity, "uncertain", False)
-        with self.db:
-            self.db.execute("""UPDATE groq_assessments SET result=json_set(result,'$.reason',?) WHERE id=(
-                            SELECT max(id) FROM groq_assessments)""", ("<img src=x onerror=alert(1)>",))
-        self.page.goto(self.base + "/posts?post=ai-ui")
-        expect(self.page.locator(".ai-inline-result")).to_contain_text("AI chưa cung cấp trích dẫn")
-        expect(self.page.locator(".ai-inline-result")).to_contain_text("<img src=x onerror=alert(1)>")
-        expect(self.page.locator(".ai-inline-result img")).to_have_count(0)
-        self.provider.assert_not_called()
-        self.assertEqual(self.errors, [])
+        assessment(self.db,self.identity,'insufficient_data',False)
+        with self.db:self.db.execute("UPDATE groq_assessments SET result=json_set(result,'$.reason',?) WHERE id=(SELECT max(id) FROM groq_assessments)",('<img src=x onerror=alert(1)>',))
+        self.page.goto(self.base+'/posts?post=ai-ui&tab=ai')
+        expect(self.page.locator('#queue-decision')).to_contain_text('AI chưa cung cấp trích dẫn')
+        expect(self.page.locator('#queue-decision')).to_contain_text('<img src=x onerror=alert(1)>')
+        expect(self.page.locator('#queue-decision img')).to_have_count(0)
+        self.provider.assert_not_called();self.assertEqual(self.errors,[])
 
-    def test_dashboard_shows_all_levels_filters_and_opens_uncertain_evidence_on_mobile(self):
-        for label in ("uncertain", "legit"):
-            identity = storage.save_post(self.db, {"post_id": label, "text": "Nạp tiền để nhận hoa hồng."})
-            assessment(self.db, identity, label)
-        self.page.goto(self.base + "/dashboard?period=all")
-        expect(self.page.locator(".dash-result-group")).to_have_count(3)
-        for level in ("HIGH", "MEDIUM", "LOW"):
-            expect(self.page.locator(f'.dash-result-group[data-level="{level}"] .dash-group-count')).to_have_text("1")
-            expect(self.page.locator(f'.dash-result-group[data-level="{level}"] .dash-alert')).to_have_count(1)
-        self.page.locator('button[data-level="MEDIUM"]').click()
-        expect(self.page.locator(".dash-result-group")).to_have_count(1)
-        expect(self.page.locator('.dash-result-group[data-level="MEDIUM"]')).to_be_visible()
-        expect(self.page.locator('button[data-level="MEDIUM"]')).to_have_attribute("aria-pressed", "true")
-        self.page.set_viewport_size({"width": 390, "height": 844})
-        self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth"), 390)
-        self.page.locator(".dash-alert-title").click()
-        expect(self.page.locator(".ai-inline-result")).to_contain_text("Chưa đủ thông tin")
-        expect(self.page.locator(".ai-inline-result .ai-quote")).to_contain_text("Nạp tiền để nhận hoa hồng.")
-        self.provider.assert_not_called()
-        self.assertEqual(self.errors, [])
+    def test_mobile_dashboard_links_to_only_pending_alerts(self):
+        editorial_assessment(self.db,self.identity)
+        for decision,priority in [('CONTEXT_REVIEW','P3'),('NO_ALERT','NONE')]:
+            identity=storage.save_post(self.db,{'post_id':decision,'text':'Bài không thuộc hàng chờ cảnh báo.'})
+            editorial_assessment(self.db,identity,decision,priority)
+        self.page.set_viewport_size({'width':390,'height':844})
+        self.page.goto(self.base+'/dashboard')
+        expect(self.page.locator('#dashboard-alert-list')).not_to_contain_text('Bài không thuộc hàng chờ cảnh báo.')
+        self.assertLessEqual(self.page.evaluate('document.documentElement.scrollWidth'),390)
+        self.page.locator('#dashboard-alert-list a').first.click()
+        expect(self.page.locator('.queue-item')).to_have_count(0)
+        self.page.get_by_role('tab',name='Phân tích & bằng chứng',exact=True).click()
+        expect(self.page.locator('#queue-decision')).to_contain_text('Có yêu cầu nạp tiền trước khi làm việc.')
+        self.provider.assert_not_called();self.assertEqual(self.errors,[])
 
-    def test_group_view_all_keeps_date_and_source_and_includes_posts_beyond_preview(self):
-        source_id = self.db.execute("SELECT source_id FROM posts WHERE id=?", (self.identity,)).fetchone()[0]
-        for number in range(8):
-            identity = storage.save_post(self.db, {"post_id": f"legit-{number}", "text": "Nội dung hợp lệ"})
-            with self.db:
-                self.db.execute("UPDATE posts SET collected_at='2026-12-09T01:00:00Z',source_id=? WHERE id=?", (source_id, identity))
-            assessment(self.db, identity, "legit")
-        self.page.goto(self.base + f"/dashboard?period=custom&from=2026-12-09&to=2026-12-09&origin=s:{source_id}")
-        group = self.page.locator('.dash-result-group[data-level="LOW"]')
-        expect(group.locator(".dash-group-count")).to_have_text("8")
-        expect(group.locator(".dash-alert")).to_have_count(5)
-        link = group.locator(".dash-group-more")
-        href = link.get_attribute("href")
-        for value in ("level=legit", "period=custom", "from=2026-12-09", "to=2026-12-09", f"origin=s%3A{source_id}"):
-            self.assertIn(value, href)
-        link.click()
-        expect(self.page.locator("#result-count")).to_have_text("8")
-        expect(self.page.locator("#level-filter")).to_have_value("legit")
-        expect(self.page.locator(".post-row")).to_have_count(8)
-        self.provider.assert_not_called()
-        self.assertEqual(self.errors, [])
+    def test_review_conflicts_final_completion_and_explicit_reopening(self):
+        identity=editorial_assessment(self.db,self.identity)
+        before=self.db.execute('SELECT * FROM groq_assessments').fetchall()
+        self.page.goto(self.base+'/posts?level=ALERT&review=unreviewed')
+        self.page.locator('.queue-item').click()
+        self.page.get_by_role('tab',name='Đánh giá',exact=True).click()
+        other=self.browser.new_page();self.addCleanup(other.close);other.goto(self.page.url)
+        expect(other.locator('#detail-review .alert-review')).to_be_visible()
+        self.page.get_by_role('button',name='Cần thêm bằng chứng',exact=True).click()
+        expect(self.page.locator('#detail-review .alert-review')).to_have_attribute('data-verdict','needs_evidence')
+        other.get_by_role('button',name='Chính xác',exact=True).click()
+        expect(other.locator('#detail-review [role=alert]')).to_contain_text('màn hình khác')
+        other.reload();expect(other.get_by_role('button',name='Cần thêm bằng chứng',exact=True)).to_have_attribute('aria-pressed','true')
+        other.get_by_role('button',name='Chính xác',exact=True).click()
+        expect(other.locator('#detail-review .alert-review')).to_have_attribute('data-verdict','correct')
+        expect(other.locator('#detail-review .alert-review-actions')).to_be_hidden()
+        other.locator('#detail-back').click()
+        expect(other.locator('.queue-item')).to_have_count(0)
+        self.page.goto(self.base+'/dashboard');expect(self.page.locator('.metric-value').first).to_have_text('0')
+        self.page.goto(self.base+'/posts?post=ai-ui&tab=ai')
+        self.page.get_by_role('tab',name='Đánh giá',exact=True).click()
+        detail=self.page.get_by_role('region',name='Đánh giá ALERT',exact=True)
+        expect(detail).to_have_attribute('data-verdict','correct')
+        expect(detail.locator('.alert-review-actions')).to_be_hidden()
+        detail.get_by_role('button',name='Sửa đánh giá',exact=True).click()
+        expect(detail.get_by_role('button',name='Chính xác',exact=True)).to_be_disabled()
+        detail.get_by_role('button',name='Cần thêm bằng chứng',exact=True).click()
+        expect(detail).to_have_attribute('data-verdict','needs_evidence')
+        self.page.goto(self.base+'/posts?level=ALERT&review=unreviewed');expect(self.page.locator('.queue-item')).to_have_count(1)
+        self.assertEqual(self.db.execute('SELECT * FROM groq_assessments').fetchall(),before)
+        self.provider.assert_not_called();self.assertEqual(self.errors,[])
+
+    def test_review_queue_pagination_preserves_date_source_and_priority(self):
+        source_id=self.db.execute('SELECT source_id FROM posts WHERE id=?',(self.identity,)).fetchone()[0]
+        for number in range(35):
+            identity=storage.save_post(self.db,{'post_id':f'alert-{number}','text':f'Bài cảnh báo số {number}'})
+            with self.db:self.db.execute("UPDATE posts SET collected_at='2026-12-09T01:00:00Z',source_id=? WHERE id=?",(source_id,identity))
+            editorial_assessment(self.db,identity,priority='P1' if number==0 else 'P2')
+        self.page.goto(self.base+f'/posts?level=ALERT&review=unreviewed&period=custom&from=2026-12-09&to=2026-12-09&origin=s:{source_id}')
+        expect(self.page.locator('.queue-item')).to_have_count(10)
+        expect(self.page.locator('#queue-page-count')).to_have_text('Trang 1 / 4')
+        expect(self.page.locator('.content-row').first).to_contain_text('Đã phân tích')
+        self.assertEqual(self.page.locator('#queue-status option').all_text_contents(),
+                         ['Tất cả kiểm duyệt','Đã kiểm duyệt','Chưa kiểm duyệt'])
+        self.page.get_by_role('button',name='Trang 2',exact=True).click()
+        expect(self.page.locator('#queue-page-info')).to_have_text('11–20 / 35 bài viết')
+        expect(self.page.get_by_role('button',name='Trang 2',exact=True)).to_have_attribute('aria-current','page')
+        self.page.locator('#queue-page-size').select_option('30')
+        expect(self.page.locator('.queue-item')).to_have_count(30)
+        expect(self.page.locator('.content-row').first).to_contain_text('Đã phân tích')
+        first=self.page.locator('.queue-item').evaluate_all('nodes=>nodes.map(n=>n.dataset.key)')
+        self.page.locator('#queue-next').click();expect(self.page.locator('.queue-item')).to_have_count(5)
+        expect(self.page.locator('#queue-page-info')).to_have_text('31–35 / 35 bài viết')
+        second=self.page.locator('.queue-item').evaluate_all('nodes=>nodes.map(n=>n.dataset.key)')
+        self.assertFalse(set(first)&set(second))
+        self.page.locator('.queue-item').first.click()
+        expect(self.page.locator('#queue-content')).to_contain_text('Bài cảnh báo số')
+        self.assertIn('offset=30',self.page.url)
+        self.assertIn('limit=30',self.page.url)
+        self.page.reload();expect(self.page.locator('#queue-content')).to_contain_text('Bài cảnh báo số')
+        self.page.locator('#detail-back').click()
+        expect(self.page.locator('#queue-page-info')).to_have_text('31–35 / 35 bài viết')
+        expect(self.page.locator('#queue-page-size')).to_have_value('30')
+        self.assertEqual(self.page.locator('.queue-item').evaluate_all('nodes=>nodes.map(n=>n.dataset.key)'),second)
+        self.page.locator('#queue-prev').click();expect(self.page.locator('.queue-item')).to_have_count(30)
+        self.provider.assert_not_called();self.assertEqual(self.errors,[])

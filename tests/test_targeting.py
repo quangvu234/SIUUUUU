@@ -1,12 +1,10 @@
-"""Kiểm tra thu thập đúng mục tiêu: bài mới nhất, bộ lọc dấu hiệu, thống kê hiệu quả từ khóa."""
+"""Kiểm tra thu thập mới nhất, giữ dữ liệu và từ khóa nghiên cứu trung lập."""
 import base64
-import json
-from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
 from urllib.parse import parse_qs, urlparse
 
-from fb_scraper.analysis import monitor, store
+from fb_scraper.analysis import store
 from fb_scraper.common.models import CollectionOptions
 from fb_scraper.posts import collector, pipeline
 from fb_scraper.storage import database as storage
@@ -82,9 +80,12 @@ class KeywordPerformanceTests(PersistenceFixture, unittest.TestCase):
         self.assertEqual(enabled, 0)
 
     def test_operational_keywords_are_seeded(self):
-        keywords = {row["keyword"] for row in store.list_keywords(self.db)}
-        self.assertIn("tuyển ctv chốt đơn tại nhà", keywords)
-        self.assertIn("Việc nhẹ lương cao", keywords)
+        original = store.list_keywords(self.db)
+        self.assertEqual({row["keyword"] for row in original},
+                         {"kiểm chứng thông tin", "thông báo công khai", "thông tin đính chính"})
+        self.assertEqual({row["category"] for row in original}, {"OTHER"})
+        store.ensure_defaults(self.db)
+        self.assertEqual(store.list_keywords(self.db), original)
 
 
 if __name__ == "__main__":

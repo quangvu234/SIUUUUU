@@ -99,7 +99,7 @@ AD_LINK_RE = re.compile(r"[?&](?:utm_medium=paid|utm_source=fb_ads?)(?:&|$)|_aem
 
 
 def is_sponsored(raw):
-    """Đánh dấu bài quảng cáo (vẫn được lưu: quảng cáo lừa đảo là đối tượng cần trinh sát)."""
+    """Đánh dấu bài quảng cáo và vẫn lưu nguyên văn để giữ ngữ cảnh nguồn."""
     if any(SPONSORED_LABEL_RE.match(label or "") for label in raw.get("labels", [])):
         return True
     if any(SPONSORED_LABEL_RE.match(line) for line in (raw.get("stats_text") or "").splitlines()[:8]):
@@ -175,7 +175,7 @@ def parse_article(raw: dict, source: str):
     """Đổi dữ liệu DOM thành bài viết; chưa mở tab, tải ảnh hay ghi database."""
     # Bỏ ký tự ẩn Facebook chèn để chống đọc tự động trước khi kiểm tra độ dài.
     text = INVISIBLE_RE.sub("", raw["text"]).strip()
-    if len(text) < 20:
+    if len(text) < 20 and not (raw.get('videos') or raw.get('video_count')):
         return None
 
     post_link = find_post_link(raw["links"])
@@ -253,7 +253,13 @@ def parse_article(raw: dict, source: str):
         record.update(is_shared=True, original_post_key=make_post_id(original_url, ""))
     record["media"] = [{"media_type": "video", "media_url": url, "position": index}
                        for index, url in enumerate(raw.get("videos", [])) if url.startswith(("http://", "https://"))]
+    if not record['media'] and raw.get('video_count') and post_url:
+        record['media']=[{'media_type':'video','media_url':post_url,'position':0}]
+    for media in record['media']:
+        media['metadata']={'video_page_url':post_url,'public_post':bool(raw.get('public_post'))}
     validated_post = Post.model_validate(record).model_dump(exclude_unset=True)
     # Chỉ dùng trong lượt thu thập (kích thước, link trang ảnh) để chọn ảnh lớn cho OCR; không lưu DB.
     validated_post["image_meta"] = image_meta
+    from copy import deepcopy
+    validated_post['_raw_observation'] = deepcopy(raw)
     return validated_post

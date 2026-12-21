@@ -2,14 +2,14 @@
 import {$,api,el,fmt,toast} from './shell.js';
 import {empty, guard} from './analysis-ui.js';
 
-const GROUPS={JOB:'Tuyển dụng',INVESTMENT:'Đầu tư',OTHER:'Khác'};
+const GROUPS={OTHER:'Chủ đề công khai'};
 const PAGE_SIZE=10;
 let data={keywords:[],performance:[]},page=0;
 const searchText=value=>value.toLocaleLowerCase('vi').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replaceAll('đ','d');
 
 function keywordStat(p) {
   if (!p || (!p.runs && !p.collected)) return 'Chưa thu thập';
-  const rate=p.yield===null ? '' : ` · ${Math.round(p.yield*100)}% gắn cờ`;
+  const rate=p.yield===null ? '' : ` · ${Math.round(p.yield*100)}% có tuyên bố cần kiểm chứng`;
   return `${fmt(p.runs)} lượt · ${fmt(p.collected)} bài đã lưu${rate}`;
 }
 function keywordRow(k,performance) {

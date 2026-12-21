@@ -5,10 +5,25 @@ import {initMaterialUX} from './material-ux.js';
 export const STATUS = {running:'Đang chạy', completed:'Hoàn tất', partial:'Một phần', failed:'Có lỗi', cancelled:'Đã dừng', interrupted:'Gián đoạn', idle:'Sẵn sàng', stopping:'Đang dừng'};
 export const date = value => value && !Number.isNaN(new Date(value).getTime()) ? new Date(value).toLocaleString('vi-VN', {day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}) : '—';
 export function statusPill(status) { return el('span', `status-badge ${status}`, STATUS[status] || status); }
+export const EDITORIAL_LABELS = {ALERT:'Cảnh báo',CONTEXT_REVIEW:'Cần thêm bằng chứng',NO_ALERT:'Bình thường'};
+export const editorialTone = decision => ({ALERT:'alert',CONTEXT_REVIEW:'context',NO_ALERT:'clear'}[decision]||'pending');
+export const PRIORITY_LABELS = {P1:'Ưu tiên cao',P2:'Ưu tiên trung bình',P3:'Ưu tiên thấp',NONE:'Không xếp ưu tiên'};
+export function priorityPill(priority){
+  const descriptions={P1:'Cần xem trước các cảnh báo khác.',P2:'Xem sau các bài ưu tiên cao.',P3:'Xem sau các bài ưu tiên cao và trung bình.'};
+  const badge=el('span','priority-pill priority-'+(PRIORITY_LABELS[priority]?priority.toLowerCase():'none'),PRIORITY_LABELS[priority]||'Chưa xếp ưu tiên');
+  if(descriptions[priority])badge.title=descriptions[priority];
+  return badge;
+}
 export function aiPill(value){
-  if(!value)return el('span','risk-pill unassessed','Chưa phân tích AI');
-  const names={scam:'AI: Có dấu hiệu lừa đảo',legit:'AI: Có vẻ hợp lệ',uncertain:'AI: Chưa đủ thông tin'};
-  const levels={scam:'high',legit:'low',uncertain:'medium'};
+  if(!value)return el('span','risk-pill unassessed','Chưa phân tích');
+  if(value.legacy_profile)return el('span','risk-pill unassessed','Chưa phân tích theo tiêu chí mới');
+  if(value.editorial){
+    const names=EDITORIAL_LABELS;
+    return el('span','risk-pill '+(value.stale?'unassessed':'signal-'+editorialTone(value.editorial.decision)),
+      value.stale?'AI: Cần phân tích lại':(names[value.editorial.decision]||'Chưa rõ')+(value.editorial.priority!=='NONE'&&PRIORITY_LABELS[value.editorial.priority]?' · '+PRIORITY_LABELS[value.editorial.priority]:''));
+  }
+  const names={needs_verification:'AI: Có tuyên bố cần kiểm chứng',no_claims:'AI: Không có tuyên bố cần kiểm chứng',insufficient_data:'AI: Thiếu dữ liệu'};
+  const levels={needs_verification:'medium',no_claims:'low',insufficient_data:'unassessed'};
   return el('span',value.stale?'risk-pill unassessed':'risk-pill risk-'+(levels[value.label]||'medium'),value.stale?'AI: Cần phân tích lại':names[value.label]||'AI: Chưa rõ');
 }
 export function analysisMethods(items=[]){
@@ -27,112 +42,48 @@ export function analysisMethods(items=[]){
   return box;
 }
 
-function analysisMenu(parent, active) {
-  const pages = [
-    ['/analysis','Tổng quan'], ['/analysis/results','Kết quả phân tích'],
-    ['/analysis/ai','Phân tích AI'], ['/analysis/actors','Tác giả & nơi đăng'],
-    ['/analysis/entities','Thông tin liên hệ'],
-    ['/analysis/keywords','Quản lý từ khóa'],
-    ['/analysis/sources','Nguồn theo dõi'], ['/analysis/import','Nhập dữ liệu'],
-    ['/analysis/runs','Nhật ký thu thập'], ['/analysis/tools','Hướng dẫn chức năng']
-  ];
-  const group=el('div','analysis-nav');
-  const toggle=el('button','nav-link analysis-toggle'+(active ? ' active' : ''));
-  toggle.type='button'; toggle.title='Phân tích';
-  toggle.setAttribute('aria-label','Phân tích');
-  toggle.setAttribute('aria-controls','analysis-submenu');
-  toggle.append(iconEl('shield'),el('span','nav-text','Phân tích'));
-  const count=el('span','nav-count'); count.id='nav-flagged'; count.hidden=true;
-  toggle.append(count,iconEl('chevronRight','analysis-caret'));
-  const submenu=el('div','analysis-submenu'); submenu.id='analysis-submenu';
-  const links=el('nav'); links.setAttribute('aria-label','Các trang Phân tích');
-  const current=location.pathname.replace(/\/$/,'') || '/';
-  const sections={
-    '/analysis':['Phân tích & kết quả','shield'],
-    '/analysis/actors':['Tra cứu dữ liệu','search'],
-    '/analysis/keywords':['Chuẩn bị dữ liệu','database'],
-    '/analysis/runs':['Nhật ký','clock']
-  };
-  let sectionGroup;
-  for (const [href,label] of pages) {
-    if (sections[href]) {
-      const [name,symbol]=sections[href];
-      sectionGroup=el('div','analysis-nav-section');
-      const heading=el('h3','nav-section-label');heading.id='nav-group-'+href.split('/').at(-1);
-      heading.append(iconEl(symbol),el('span','',name));
-      sectionGroup.setAttribute('role','group');sectionGroup.setAttribute('aria-labelledby',heading.id);
-      sectionGroup.append(heading);links.append(sectionGroup);
-    }
-    const link=el('a','analysis-sub-link'+(href===current ? ' active' : ''),label);
-    link.href=href;
-    if (href===current) link.setAttribute('aria-current','page');
-    if (['/analysis/keywords','/analysis/runs','/analysis/tools'].includes(href)) link.classList.add('subsection-start');
-    sectionGroup.append(link);
-  }
-  submenu.append(links); group.append(toggle,submenu); parent.append(group);
-  const sidebar=parent.closest('.sidebar');
-  const mobile=matchMedia('(max-width:600px)');
-  let savedOpen=false,savedScroll=0;
-  try {
-    savedOpen=sessionStorage.getItem('fbc-analysis-nav-open')==='true';
-    savedScroll=Number(sessionStorage.getItem('fbc-sidebar-scroll')) || 0;
-  } catch { /* Restricted storage: navigation still works within the current page. */ }
-  function setOpen(open,remember=true) {
-    toggle.setAttribute('aria-expanded',String(open)); submenu.hidden=!open;
-    document.body.dataset.analysisNavOpen=String(open);
-    if (remember) {
-      try {sessionStorage.setItem('fbc-analysis-nav-open',String(open));} catch { /* Optional preference. */ }
-    }
-  }
-  // Mobile navigation covers the content, so a destination dismisses it on small screens.
-  setOpen(savedOpen && !mobile.matches,false);
-  if (!submenu.hidden) requestAnimationFrame(()=>{sidebar.scrollTop=savedScroll;});
-  function rememberScroll() {
-    if (!submenu.hidden) {
-      try {sessionStorage.setItem('fbc-sidebar-scroll',String(sidebar.scrollTop));} catch { /* Optional preference. */ }
-    }
-  }
-  sidebar.addEventListener('scroll',rememberScroll,{passive:true});
-  addEventListener('pagehide',rememberScroll);
-  mobile.addEventListener('change',event=>{
-    if (event.matches) {rememberScroll();setOpen(false,false);}
-  });
-  toggle.addEventListener('click',()=>setOpen(toggle.getAttribute('aria-expanded')!=='true'));
-  group.addEventListener('keydown',event=>{
-    if (event.key==='Escape' && !submenu.hidden) { setOpen(false); toggle.focus({preventScroll:true}); }
-  });
-}
+const mark='<svg viewBox="0 0 40 44" aria-hidden="true"><path fill="#5c79e8" d="M20 1 38 11v21L20 43 2 32V11Z"/><path fill="#7599ff" d="m20 1 18 10-18 11L2 11Z"/><path fill="#3349b3" d="M20 22v21L2 32V11Z"/><path fill="#e7edff" d="m20 13 8 5v9l-8 5-8-5v-9Z"/></svg>';
+const destinations=[
+ ['dashboard','/dashboard','Tổng quan','grid'],['collect','/','Thu thập','layers'],['posts','/posts','Nội dung & cảnh báo','folder']
+];
+export function initLayout(page,onTheme){
+ document.body.dataset.page=page;
+ const sidebar=$('app-sidebar');
+ sidebar.innerHTML='<a class="brand" href="/dashboard" aria-label="ContentLens · Tổng quan"><span class="brand-mark">'+mark+'</span><span class="brand-name">ContentLens</span></a><a class="nav-create" href="/" aria-label="Thu thập mới"><span data-icon="plus"></span><span class="nav-text">Thu thập mới</span></a><nav class="nav" aria-label="Điều hướng chính"></nav><div class="nav-section-label">Công cụ làm việc</div><nav class="nav nav-tools" aria-label="Công cụ"></nav><div class="sidebar-bottom"><button id="sidebar-collapse" class="sidebar-button sidebar-collapse" type="button" aria-label="Thu gọn điều hướng"><span data-icon="menu"></span><span class="nav-text">Thu gọn menu</span></button><a class="nav-link" href="/settings" aria-label="Cài đặt"><span data-icon="settings"></span><span class="nav-text">Cài đặt</span></a><button id="theme-toggle" class="sidebar-button" type="button"></button><div class="reviewer-profile"><span class="avatar">ND</span><div><strong>Người duyệt</strong><small>Không gian làm việc cục bộ</small></div></div></div>';
+ function link(target,key,href,label,symbol){
+  const active=page===key||(key==='ai-config'&&page==='analysis');
+  const item=el('a','nav-link'+(active?' active':''));item.href=href;item.title=label;
+  if(active)item.setAttribute('aria-current','page');item.append(iconEl(symbol),el('span','nav-text',label));
+  target.append(item);
+ }
+ for(const row of destinations)link(sidebar.querySelector('.nav'),...row);
+ for(const row of [['ai-config','/ai-config','Cấu hình AI','settings'],['media','/posts/media','Media','image'],['similar','/analysis/similar','Nội dung tương đồng','copy'],['history','/history','Lịch sử thu thập','clock']])link(sidebar.querySelector('.nav-tools'),...row);
+ if(page==='settings'){const settingsLink=sidebar.querySelector('a[href="/settings"]');settingsLink.classList.add('active');settingsLink.setAttribute('aria-current','page');}
+ const main=document.querySelector('body>main'),appbar=el('div','mobile-appbar');
+ const menu=el('button','icon-button mobile-menu');menu.type='button';menu.setAttribute('aria-label','Mở điều hướng');menu.setAttribute('aria-expanded','false');menu.setAttribute('aria-controls','app-sidebar');menu.append(iconEl('menu'));
+ const mobileBrand=el('a','mobile-brand');mobileBrand.href='/dashboard';mobileBrand.style.textDecoration='none';mobileBrand.style.color='var(--ink)';mobileBrand.innerHTML='<span class="brand-mark">'+mark+'</span>ContentLens';
+ const search=el('a','icon-button');search.href='/posts';search.setAttribute('aria-label','Tìm nội dung');search.append(iconEl('search'));appbar.append(menu,mobileBrand,search);main.prepend(appbar);
+ const scrim=el('button','nav-scrim');scrim.type='button';scrim.setAttribute('aria-label','Đóng điều hướng');document.body.append(scrim);
+ const mobile=matchMedia('(max-width:800px)');
+ function syncDrawer(){sidebar.inert=mobile.matches&&!document.body.classList.contains('nav-open');}
+ function open(value){document.body.classList.toggle('nav-open',value);menu.setAttribute('aria-expanded',String(value));syncDrawer();if(value)sidebar.querySelector('a')?.focus();else menu.focus({preventScroll:true});}
+ mobile.addEventListener('change',syncDrawer);syncDrawer();
+ menu.addEventListener('click',()=>open(!document.body.classList.contains('nav-open')));scrim.addEventListener('click',()=>open(false));
+ addEventListener('keydown',event=>{if(event.key==='Escape'&&document.body.classList.contains('nav-open'))open(false);});
+ sidebar.addEventListener('click',event=>{if(event.target.closest('a')&&mobile.matches){document.body.classList.remove('nav-open');syncDrawer();}});
+ sidebar.addEventListener('keydown',event=>{if(event.key!=='Tab'||!mobile.matches)return;const controls=[...sidebar.querySelectorAll('a,button')].filter(node=>node.getClientRects().length&&!node.disabled),first=controls[0],last=controls.at(-1);if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}});
+ $('sidebar-collapse').addEventListener('click',()=>{document.body.classList.toggle('nav-collapsed');try{localStorage.setItem('contentlens-rail-collapsed',String(document.body.classList.contains('nav-collapsed')));}catch{}});
+ try{if(localStorage.getItem('contentlens-rail-collapsed')==='true')document.body.classList.add('nav-collapsed');}catch{}
+ const browser=document.querySelector('[data-browser-controls]');
+ if(browser)browser.innerHTML='<div class="browser-status"><i id="browser-dot"></i><span id="browser-state">Đang kiểm tra Chrome…</span></div><button id="open-browser" class="secondary-button" type="button"><span data-icon="external"></span>Mở Chrome</button>';
+ renderIcons();initTheme(onTheme);initMaterialUX();
+ $('open-browser')?.addEventListener('click',async()=>{const button=$('open-browser');button.disabled=true;try{await api('/api/browser',{});toast('Đang mở Chrome của project…');dispatchEvent(new Event('workspace-refresh'));}catch(error){toast(error.message);button.disabled=false;}});
 
-export function initLayout(page, onTheme) {
-  document.body.dataset.page = page;
-  const sidebar = $('app-sidebar');
-  sidebar.innerHTML = `<a class="brand" href="/"><span class="brand-mark">F</span><span class="brand-name">FB Collector</span></a>
-    <nav class="nav" aria-label="Điều hướng chính"></nav><div class="sidebar-bottom">
-    <a class="nav-link" href="/analysis/ai"><span data-icon="filter"></span><span class="nav-text">Cài đặt</span></a>
-    <button id="theme-toggle" class="sidebar-button ghost" type="button"></button></div>`;
-  for (const [key, href, label, icon] of [['dashboard','/dashboard','Dashboard','grid'],['collect','/','Thu thập','layers'],['posts','/posts','Bài viết','document'],['analysis','/analysis','Phân tích','shield'],['history','/history','Lịch sử','clock']]) {
-    if (key==='analysis') { analysisMenu(sidebar.querySelector('nav'),page==='analysis'); continue; }
-    const a = el('a', `nav-link ${key === page ? 'active' : ''}`); a.href = href; a.title = label;
-    if (key === page) a.setAttribute('aria-current', 'page');
-    a.append(iconEl(icon), el('span', 'nav-text', label));
-    if (key === 'posts') { const count = el('span', 'nav-count', ''); count.id = 'nav-count'; a.append(count); }
-    sidebar.querySelector('nav').append(a);
-  }
-  const browser = document.querySelector('[data-browser-controls]');
-  if (browser) browser.innerHTML = `<div class="browser-status"><i id="browser-dot"></i><span id="browser-state">Đang kiểm tra Chrome…</span></div>
-    <button id="open-browser" class="secondary-button" type="button"><span data-icon="external"></span>Mở Chrome</button>`;
-  renderIcons(); initTheme(onTheme); initMaterialUX();
-  $('open-browser')?.addEventListener('click', async () => {
-    const b = $('open-browser'); b.disabled = true;
-    try { await api('/api/browser', {}); toast('Đang mở Chrome của project…'); dispatchEvent(new Event('workspace-refresh')); }
-    catch (error) { toast(error.message); b.disabled = false; }
-  });
 }
 
 export function paintState(state) {
   session.token = state.token;
   for (const key of ['posts','comments','images']) if ($(`stat-${key}`)) $(`stat-${key}`).textContent = fmt(state.stats[key]);
-  if ($('nav-count')) $('nav-count').textContent = fmt(state.stats.posts);
   showBrowserState(state.browser_ready);
   if ($('connection-error')) $('connection-error').hidden = true;
   if ($('open-browser')) $('open-browser').disabled = Boolean(state.current && ['running','stopping'].includes(state.current.status));

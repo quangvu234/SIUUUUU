@@ -18,7 +18,7 @@ PHONE_RE = re.compile(r"(?:\+?84|0)(?:[\s.]?\d){8,10}")
 TARGET_SIDE = 1600
 MAX_SCALE = 3.0
 GOOD_CONFIDENCE = 0.75
-OCR_VERSION = "2"
+OCR_VERSION = "3"
 
 
 def model_directory():
@@ -111,19 +111,26 @@ class OCREngine:
             path = Path(path)
             result["file_hash"] = hashlib.sha256(path.read_bytes()).hexdigest()
             image = self._load(path)
-            best_lines, best_conf, best_score = [], 0.0, -1.0
+            best_lines, best_conf, best_score, best_regions = [], 0.0, -1.0, []
             for variant in self._preprocess(image):
                 detections = self.reader.readtext(variant, detail=1, paragraph=False, workers=0, batch_size=1)
                 lines, confidence = order_lines(detections, self.min_conf)
                 score = confidence * sum(len(line) for line in lines)
                 if score > best_score:
                     best_lines, best_conf, best_score = lines, confidence, score
+                    height, width = variant.shape[:2]
+                    best_regions = []
+                    for box, value, conf in detections:
+                        if conf >= self.min_conf and str(value).strip():
+                            xs, ys = [float(point[0]) / width for point in box], [float(point[1]) / height for point in box]
+                            best_regions.append({'text': str(value).strip(), 'bbox': [max(0., min(xs)), max(0., min(ys)),
+                                                                                   min(1., max(xs)), min(1., max(ys))]})
                 if best_conf >= GOOD_CONFIDENCE and sum(len(line) for line in best_lines) >= 20:
                     break
             text = "\n".join(best_lines)
             phones = {re.sub(r"[\s.]", "", phone.strip()) for phone in PHONE_RE.findall(text)}
             result.update(text=text, urls=sorted(set(URL_RE.findall(text))), phones=sorted(phones),
-                          confidence=round(best_conf, 3), status="ok" if text else "empty")
+                          confidence=round(best_conf, 3), status="ok" if text else "empty", regions=best_regions)
         except Exception as error:
             result["error"] = f"{type(error).__name__}: {error}"[:1000]
         result["elapsed_seconds"] = round(time.monotonic() - started, 3)

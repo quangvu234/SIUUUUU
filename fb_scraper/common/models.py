@@ -118,5 +118,5 @@ class CollectionOptions(BaseModel):
     all_comments: bool = False
     ocr: bool = False
     gpu: bool = False
-    # Tìm theo từ khóa: dùng bộ lọc "Bài viết mới nhất" của Facebook (bài lừa đảo thường mới, ít tương tác).
+    # Tìm theo từ khóa: dùng bộ lọc "Bài viết mới nhất" của Facebook.
     recent_first: bool = False

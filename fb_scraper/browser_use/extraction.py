@@ -183,6 +183,8 @@ def observed_card(raw, source, page_url):
                 'labels': labels, 'links': links,
                 'images': [image.get('src', '') for image in raw.get('imgs', [])]}
     fields = {key: value for key, value in post.items() if key in ObservedPost.model_fields}
+    from copy import deepcopy
+    post['_raw_observation'] = deepcopy(raw)
     return post, fields, snapshot
 
 

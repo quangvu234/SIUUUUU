@@ -6,7 +6,7 @@ from fb_scraper.posts.pipeline import collect_source_posts
 from fb_scraper.storage import database as storage
 
 
-async def collect(context, db, plan, options, known, ocr, model, max_steps, emit):
+async def collect(context, db, plan, options, known, ocr, model, max_steps, emit,*,profile_id=None):
     page = await context.new_page()
     fields = {}
     group = False
@@ -39,7 +39,8 @@ async def collect(context, db, plan, options, known, ocr, model, max_steps, emit
             for key in ("seen", "saved", "existing", "filtered"):
                 stats[key] += result[key]
 
-        await runtime.run(source, options, model, max_steps, accept, emit, public_group=group, context=context, page=page)
+        selected={'profile_id':profile_id} if profile_id is not None else {}
+        await runtime.run(source, options, model, max_steps, accept, emit, public_group=group, context=context, page=page,**selected)
         return stats
     finally:
         await page.close()

@@ -89,7 +89,7 @@ CREATE TABLE IF NOT EXISTS media (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     post_id INTEGER,
     comment_id INTEGER,
-    media_type TEXT NOT NULL CHECK(media_type IN ('image', 'video', 'gif')),
+    media_type TEXT NOT NULL CHECK(media_type IN ('image', 'video', 'gif', 'audio')),
     file_path TEXT,
     file_hash TEXT,
     ocr_text TEXT,

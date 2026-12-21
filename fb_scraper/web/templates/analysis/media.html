@@ -1,0 +1,41 @@
+<section class="media-workspace">
+  <section class="panel card media-library-panel" aria-label="Thư viện media">
+    <header class="card-head"><div><h2>Thư viện media</h2><p class="card-sub">Bấm vào ảnh hoặc video để mở bài viết chứa media đó.</p></div><button id="open-media-ai" class="primary-button" type="button">Phân tích ảnh / video</button></header>
+    <div class="media-library-tools"><input id="media-search" type="search" aria-label="Tìm media" placeholder="Tìm nội dung, tác giả hoặc tên tệp…"><select id="media-kind" aria-label="Loại media"><option value="">Tất cả media</option><option value="image">Ảnh</option><option value="video">Video</option><option value="audio">Âm thanh</option></select><button id="media-refresh" class="secondary-button" type="button">Làm mới</button><span id="media-total" class="muted" role="status"></span></div>
+    <p id="media-library-error" role="alert" class="alert" hidden></p>
+    <div id="media-selection-bar" class="media-selection-bar" hidden><strong id="media-selection-count"></strong><button id="media-selection-open" class="primary-button" type="button">Cấu hình và phân tích</button><button id="media-selection-clear" class="text-button" type="button">Bỏ chọn</button></div>
+    <div id="media-list" class="media-grid"></div>
+    <div id="media-pagination" class="media-grid-pagination" aria-label="Phân trang media"></div>
+  </section>
+  <section id="media-ai-panel" class="panel card" aria-label="Phân tích media độc lập" hidden>
+    <header class="card-head"><div><h2>Phân tích ảnh và video độc lập</h2><p class="card-sub">Chọn media trong lưới hoặc tải tệp lên. Kết quả được lưu riêng với phân tích bài viết.</p></div><button id="close-media-ai" class="secondary-button" type="button">Đóng</button></header>
+    <form id="media-ai-form" class="import-form">
+      <label>Thêm ảnh / video<input id="media-ai-files" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.gif,.bmp,.tiff,.mp4,.webm,.mov,.mkv,.avi"></label>
+      <p class="muted">Tối đa 8 tệp mỗi lượt; ảnh 25 MB, video 512 MB và 30 phút. Tệp nhập tạo một bài media riêng.</p>
+      <div class="settings"><label>Cấu hình kết nối AI<select id="media-ai-profile" required aria-label="Cấu hình kết nối AI"></select></label><label>Model hỗ trợ hình ảnh<input id="media-ai-model" required maxlength="150" list="media-model-options" placeholder="Chọn hoặc nhập model vision"><datalist id="media-model-options"></datalist></label></div>
+      <div class="ai-actions"><button id="media-ai-load-models" class="secondary-button" type="button">Tải danh sách model</button><a class="text-button" href="/ai-config">Quản lý cấu hình AI</a></div>
+      <label>Yêu cầu bổ sung (tùy chọn)<textarea id="media-ai-instruction" maxlength="2000" rows="2" placeholder="Ví dụ: mô tả hoạt động và trích chữ nhìn thấy"></textarea></label>
+      <div class="media-selection"><span id="media-ai-selected" role="status">Chưa chọn media</span><button id="media-ai-clear" class="text-button" type="button">Bỏ chọn</button></div>
+      <p class="muted">Video được lấy mẫu tối đa 12 khung kèm mốc thời gian. Lời phiên âm chỉ được dùng nếu đã có; kết quả không bao quát mọi cảnh hoặc toàn bộ âm thanh. Model và gateway cần hỗ trợ vision.</p>
+      <button id="media-ai-start" class="primary-button" type="submit">Bắt đầu phân tích media đã chọn</button>
+      <p id="media-ai-message" role="status" aria-live="polite"></p>
+    </form>
+    <div id="media-ai-results" aria-live="polite"></div>
+  </section>
+  <details class="panel card media-extraction"><summary>Trích xuất âm thanh và chữ trong video</summary>
+    <header class="card-head"><div><h2>Nhập âm thanh hoặc video</h2><p class="card-sub">Tối đa 512 MB, 30 phút mỗi tệp. Phiên âm chạy trên máy; model được tải trong lần dùng đầu. Phân tích AI được chạy riêng sau khi có văn bản.</p></div></header>
+    <form id="media-import-form" class="import-form">
+      <label class="dropzone"><strong>Chọn tệp âm thanh/video</strong><small>MP3, WAV, M4A, AAC, OGG, FLAC, MP4, WebM, MOV, MKV, AVI</small><input name="file" type="file" accept=".mp3,.wav,.m4a,.aac,.ogg,.flac,.mp4,.webm,.mov,.mkv,.avi" required></label>
+      <div class="settings">
+        <label>Model phiên âm<select name="model"><option value="base">Base · cân bằng</option><option value="tiny">Tiny · nhẹ</option><option value="small">Small · chi tiết hơn, xử lý lâu hơn</option></select></label>
+        <label>Ngôn ngữ<select name="language"><option value="vi">Tiếng Việt</option><option value="auto">Tự nhận diện</option><option value="en">Tiếng Anh</option></select></label>
+        <label>ID bài viết để gắn tệp (tùy chọn)<input name="post_id" type="number" min="1" step="1" placeholder="Bỏ trống để tạo bài mới"></label>
+      </div>
+      <label><input name="frame_ocr" type="checkbox"> Đọc chữ trên khung hình video bằng OCR (lấy mẫu, tối đa 120 khung hình)</label>
+      <button class="primary-button" type="submit">Nhập và xử lý</button>
+      <progress id="media-upload-progress" max="100" value="0" hidden aria-label="Tiến độ tải tệp"></progress>
+      <p id="media-message" role="status" aria-live="polite"></p>
+    </form>
+  </details>
+  <section id="media-detail-panel" class="panel card" aria-label="Chi tiết trích xuất media" hidden><div id="media-detail"></div></section>
+</section>

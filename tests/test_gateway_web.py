@@ -46,7 +46,55 @@ class GatewayWebTests(PersistenceFixture, unittest.TestCase):
                                "quote_id": segments[0]["excerpts"][0]["quote_id"]}]
         return {"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(result)}}],
                 "model": "auto", "usage": {"total_tokens": 123},
-                endpoints.INTERNAL: endpoints.route("google/gemini-example", "freellmapi")}
+                endpoints.INTERNAL: endpoints.route("google/gemini-example", settings.get('provider','freellmapi'))}
+
+    def test_nine_router_save_models_analysis_and_switch_back_preserve_separate_keys(self):
+        try:
+            chrome=find_chrome()
+        except RuntimeError as error:
+            self.skipTest(str(error))
+        with sync_playwright() as toolkit,toolkit.chromium.launch(executable_path=str(chrome),headless=True) as browser:
+            page=browser.new_page(viewport={'width':1440,'height':1050}); errors=[]
+            page.on('pageerror',lambda error:errors.append(str(error)))
+            page.goto(self.base+'/analysis/ai#connection')
+            expect(page.locator('#ai-provider')).to_have_value('freellmapi')
+            page.locator('#ai-provider').select_option('9router')
+            expect(page.locator('#ai-base-url')).to_have_value('http://127.0.0.1:20128/v1')
+            expect(page.locator('#ai-key')).to_have_value('')
+            expect(page.locator('#ai-run')).to_be_disabled()
+            page.locator('#ai-model').fill('gemini-example')
+            page.locator('#ai-key').fill(KEY+'-nine')
+            page.get_by_role('button',name='Lưu cấu hình',exact=True).click()
+            expect(page.locator('#ai-run')).to_have_text('Phân tích bằng 9Router')
+            expect(page.locator('#ai-status')).to_contain_text('Đã cấu hình 9Router')
+            page.locator('#ai-test').click()
+            expect(page.locator('#ai-status')).to_contain_text('Đã kết nối 9Router')
+            self.assertEqual(self.provider.call_args.args[0],'models')
+            self.assertEqual(self.provider.call_args.args[1]['api_key'],KEY+'-nine')
+            expect(page.locator('#ai-model-picker')).to_be_visible()
+            page.locator('#ai-model-picker').select_option('gemini-example')
+            expect(page.locator('#ai-run')).to_be_disabled()
+            page.get_by_role('button',name='Lưu cấu hình',exact=True).click()
+            expect(page.locator('#ai-run')).to_be_enabled()
+            page.locator('#ai-run').click()
+            expect(page.locator('#ai-result')).to_contain_text('Qua 9Router')
+            self.assertEqual(self.db.execute('SELECT provider FROM groq_assessments').fetchone()[0],'9router')
+            self.assertNotIn(KEY,page.content())
+            page.reload()
+            expect(page.locator('#ai-provider')).to_have_value('9router')
+            page.locator('#ai-provider').select_option('freellmapi')
+            expect(page.locator('#ai-base-url')).to_have_value(endpoints.GATEWAY_URL)
+            page.get_by_role('button',name='Lưu cấu hình',exact=True).click()
+            expect(page.locator('#ai-status')).to_contain_text('Đã cấu hình FreeLLMAPI')
+            self.assertEqual(config.load()['api_key'],KEY)
+            page.locator('#ai-provider').select_option('9router')
+            expect(page.locator('#ai-model')).to_have_value('gemini-example')
+            page.get_by_role('button',name='Lưu cấu hình',exact=True).click()
+            expect(page.locator('#ai-status')).to_contain_text('Đã cấu hình 9Router')
+            self.assertEqual(config.load()['api_key'],KEY+'-nine')
+            page.set_viewport_size({'width':390,'height':844})
+            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),391)
+            self.assertEqual(errors,[])
 
     def test_gateway_only_save_repair_history_and_mobile(self):
         try:
@@ -62,10 +110,12 @@ class GatewayWebTests(PersistenceFixture, unittest.TestCase):
                 page.goto(self.base + f"/analysis/groq?selected={self.identity}")
                 self.assertEqual(page.url, self.base + f"/analysis/ai?selected={self.identity}")
                 expect(page.locator("#ai-run")).to_be_enabled()
-                self.assertEqual(page.locator("#ai-provider").count(), 0)
+                expect(page.locator("#ai-provider")).to_have_value('freellmapi')
                 expect(page.locator("#ai-base-url")).to_have_value("http://127.0.0.1:31415/v1")
                 expect(page.locator("#ai-model")).to_have_value("auto")
                 self.provider.assert_not_called()
+                expect(page.locator("#ai-connection")).not_to_have_attribute("open", "")
+                page.locator("#ai-connection > summary").click()
                 page.locator("#ai-key").fill(KEY + "-unified")
                 page.get_by_role("button", name="Lưu cấu hình", exact=True).click()
                 expect(page.locator("#ai-key")).to_have_value("")
@@ -101,6 +151,6 @@ class GatewayWebTests(PersistenceFixture, unittest.TestCase):
                 target = storage.DATA / "gateway-mobile.png"
                 page.screenshot(path=str(target), full_page=True)
                 self.assertEqual(errors, [])
-                self.assertEqual(self.db.execute("SELECT count(*) FROM labels").fetchone()[0], 0)
+                self.assertRetiredStorageAbsent(self.db)
             finally:
                 browser.close()

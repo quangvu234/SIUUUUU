@@ -1,3 +1,5 @@
+> Tài liệu hướng dẫn đọc mã và lịch sử phát triển. Danh mục hiện hành ở [PROJECT_INVENTORY.md](PROJECT_INVENTORY.md), luồng sử dụng ở [OSINT_WORKFLOW.md](OSINT_WORKFLOW.md). Database hiện hành dùng schema v15 trong `data/osint/osint.db`.
+
 # Hướng dẫn đọc code
 
 Code Python của project dùng các bước xử lý riêng: kiểm tra đầu vào, tạo danh
@@ -338,6 +340,7 @@ cần sửa `sys.path` hay cấu hình thêm `PYTHONPATH`.
 | Hồ sơ và tìm nguồn | `entities/collector.py`, `search/collector.py` | Đọc cá nhân/Trang/nhóm và tìm URL nguồn |
 | OCR | `ocr/service.py`, `common/ocr.py` | Xử lý ảnh đã lưu và bọc engine EasyOCR |
 | AI phân tích | `analysis/ai/service.py` → `client.py` → `contracts.py` | Chuẩn bị đầu vào, gọi gateway và kiểm chứng kết quả/bằng chứng |
+| Xác nhận AI | `storage/ai_reviews.py`, `web/static/ai/ai-result.js` | Con người xác nhận đúng/sai, lưu riêng theo từng lần phân tích và giữ lịch sử |
 | Lưu trữ | `storage/database.py`, các file `*_store.py` | Ghi từng loại bản ghi; schema và migration quản lý riêng |
 | HTTP | `web/server.py` | Kiểm tra Host/token, định tuyến và trả phản hồi |
 | API phân tích | `web/api/analysis.py`, `ai.py`, `research.py` | Endpoint FreeLLMAPI, đầu vào và truy vết |
@@ -359,7 +362,7 @@ Các helper cùng trách nhiệm đã được gom lại:
 
 Giao diện được chia thành hai phần:
 
-- `web/templates/`: HTML của các trang chính; `analysis/` chứa nội dung từng trang con.
+- `web/templates/`: HTML các trang chính; `workspace.html` là khung dùng chung cho Phân tích và các trang quản lý dữ liệu. `analysis/` chứa nội dung được ánh xạ vào đúng module qua `web/analysis_pages.py`.
 - `web/static/`: JS/CSS chia thành `shared`, `collect`, `posts`, `analysis`, `ai`,
   `dashboard`, `history`. `analysis/analysis-ui.js` chứa định dạng ngày,
   điều hướng kết quả và hàm xử lý lỗi dùng chung.
@@ -373,3 +376,8 @@ Các lớp CSS `styles.css`, `redesign.css`, `material.css` vẫn được dùng
 ghi trong HTML; xóa một lớp có thể thay đổi bố cục và trạng thái điều khiển.
 Tên bảng `groq_assessments` cùng các đường dẫn chuyển hướng Groq cũ là phần tương
 thích dữ liệu/bookmark, còn tích hợp AI thực tế nằm trong `analysis/ai/`.
+
+Module Phân tích chỉ giữ AI, tác giả/nơi đăng và thông tin liên hệ. Các trang trùng
+Tổng quan, Kết quả, Nhật ký đã được gộp vào Dashboard, Bài viết, Lịch sử.
+`analysis_pages.redirect()` giữ bookmark cũ; `posts/posts.js` dùng chung bộ lọc
+và chi tiết bài, gồm ID nội bộ, mã Facebook và phạm vi ngày/nguồn.

@@ -1,11 +1,11 @@
 """Migration v6 giữ dữ liệu/duyệt cũ và rollback khi chuyển đổi thất bại."""
-import json
+from contextlib import closing
 import sqlite3
 import unittest
 from unittest.mock import patch
 
 from fb_scraper.storage import database as storage
-from fb_scraper.storage.schema import SCHEMA_VERSION
+from fb_scraper.storage.schema import SCHEMA_VERSION, create_tables
 from tests.persistence_fixtures import PersistenceFixture
 
 V6_RISK = """CREATE TABLE risk_assessments (
@@ -20,6 +20,7 @@ class ResearchMigrationTests(PersistenceFixture, unittest.TestCase):
         db = storage.init_db()
         storage.save_post(db, {"post_id": "old", "text": "Nạp tiền kích hoạt nhiệm vụ", "author": "Old author"})
         with db:
+            create_tables(db)
             db.execute("""INSERT INTO risk_assessments(post_id,category,risk_score,risk_level,ruleset_hash,assessed_at)
                           SELECT id,'OTHER',80,'HIGH','historical-fixture','2026-12-01' FROM posts""")
         cursor = db.execute("SELECT * FROM risk_assessments")
@@ -37,17 +38,17 @@ class ResearchMigrationTests(PersistenceFixture, unittest.TestCase):
         db.close()
         return record
 
-    def test_migration_retains_assessment_and_moves_review_to_labels(self):
+    def test_migration_archives_retired_assessment_and_preserves_posts(self):
         old = self.legacy()
         db = storage.init_db()
         self.addCleanup(db.close)
-        self.assertEqual(db.execute("SELECT post_id,risk_score,ruleset_hash FROM risk_assessments").fetchone(),
-                         (old["post_id"], old["risk_score"], old["ruleset_hash"]))
-        self.assertEqual(db.execute("SELECT label,note FROM labels").fetchone(), ("scam", "legacy note"))
-        self.assertEqual(db.execute("SELECT review_status FROM current_risk_assessments").fetchone()[0], "CONFIRMED_SCAM")
-        self.assertTrue(json.loads(db.execute("SELECT config_snapshot FROM risk_assessments").fetchone()[0])["legacy"])
+        self.assertRetiredStorageAbsent(db)
+        self.assertEqual(db.execute('SELECT id,content FROM posts').fetchone(),(old['post_id'],'Nạp tiền kích hoạt nhiệm vụ'))
         self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
-        self.assertTrue(list(self.data.glob(f"posts.before-v{SCHEMA_VERSION}-*.db")))
+        backup,=self.data.glob(f"posts.before-v{SCHEMA_VERSION}-*.db")
+        with closing(sqlite3.connect(backup)) as archived:
+            self.assertEqual(archived.execute('SELECT risk_score,review_status,reviewer_note FROM risk_assessments').fetchone(),
+                             (old['risk_score'],'CONFIRMED_SCAM','legacy note'))
 
     def test_failed_migration_rolls_back_original_assessment_table(self):
         self.legacy()

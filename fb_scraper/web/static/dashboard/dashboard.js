@@ -1,123 +1,44 @@
-import {$, api, el, fmt, iconEl, toast} from './shell.js';
-import {initLayout} from './workspace.js';
-import {kinds, localDay, ranking, risk, trend} from './dashboard-charts.js';
-import {aiSummary, alerts} from './dashboard-ai.js';
-
+import {$,api,el,fmt,iconEl,toast} from './shell.js';
+import {initLayout,date,PRIORITY_LABELS} from './workspace.js';
 initLayout('dashboard');
-const initial = new URLSearchParams(location.search);
-let period = initial.get('period') || '7', origin = initial.get('origin') || '';
-let from = initial.get('from') || '', to = initial.get('to') || '';
-let report = null, request = 0, expanded = false;
-const metricNames = {posts:'Bài viết',comments:'Bình luận',images:'Ảnh',ocr:'Ảnh đã xử lý OCR',
-  unassessed:'Bài chưa phân tích',incomplete:'Bài thiếu bình luận hoặc lỗi',runs:'Lượt thu thập',error_runs:'Lượt có lỗi',undated:'Bài thiếu ngày thu thập',
-  ai_analyzed:'Bài đã phân tích AI',ai_scam:'AI mức cao: có dấu hiệu lừa đảo',ai_legit:'AI mức thấp: có vẻ hợp lệ',
-  ai_uncertain:'AI mức trung bình: chưa chắc chắn',ai_stale:'Kết quả AI cần phân tích lại',ai_missing_evidence:'Kết quả AI chưa có trích dẫn'};
-
-function sourceName(r) {
-  return r.origins.find(option => option.key === r.origin)?.name || r.origin || 'Mọi nguồn';
+const initial=new URLSearchParams(location.search);let period=initial.get('period')||'all',origin=initial.get('origin')||'',from=initial.get('from')||'',to=initial.get('to')||'',report=null,sequence=0;
+const kinds={keyword:'Từ khóa',profile:'Cá nhân',group:'Nhóm',page:'Trang',dataset:'Bộ dữ liệu'};
+function params(){const p=new URLSearchParams({period});if(origin)p.set('origin',origin);if(period==='custom'){p.set('from',from);p.set('to',to);}return p;}
+function scoped(href){const url=new URL(href,location.origin);if(['/posts/detail','/posts'].includes(url.pathname))for(const [key,value] of params())url.searchParams.set(key,value);return url.pathname+url.search;}
+function metric(icon,title,value,helper,action,href,tone){const card=el('article','dash-metric metric-'+tone),glyph=el('span','metric-icon');glyph.append(iconEl(icon));const body=el('div');body.append(el('h2','',title),el('strong','metric-value',fmt(value)),el('span','metric-note',helper));const link=el('a','metric-action',action+' →');link.href=scoped(href);body.append(link);card.append(glyph,body);return card;}
+function render(r){
+ const m=r.metrics;$('metrics').replaceChildren(
+  metric('alert','Cảnh báo',m.editorial_pending,fmt(r.operations.priority_pending)+' bài cần ưu tiên','Xem cảnh báo','/posts?level=ALERT&review=unreviewed','red'),
+  metric('document','Chưa phân tích',m.unassessed,'Trong '+fmt(m.posts)+' bài đã thu thập','Xem nội dung','/posts?analysis=unanalysed','indigo'),
+  metric('layers','Tổng số bài viết',m.posts,fmt(m.ai_analyzed)+' bài đã phân tích','Mở kho nội dung','/posts','blue'),
+  metric('alert','Lượt có lỗi',m.error_runs,'Lượt thu thập có lỗi được ghi nhận','Xem lịch sử','/history','amber'));
+ const options=[new Option('Tất cả nguồn','')];for(const item of r.origins)options.push(new Option((kinds[item.kind]||item.kind)+' · '+item.name,item.key));$('origin').replaceChildren(...options);$('origin').value=r.origin;
+ $('dash-state').textContent=r.from?new Date(r.from+'T00:00').toLocaleDateString('vi-VN',{day:'2-digit',month:'2-digit',year:'numeric'})+' – '+new Date(r.to+'T00:00').toLocaleDateString('vi-VN',{day:'2-digit',month:'2-digit',year:'numeric'}):'Mọi thời điểm';
+ renderWork(r);renderProgress(r);renderChart(r);renderQuality(r);renderActivity(r);
+ $('report-updated').textContent='Cập nhật '+date(r.updated)+' · Dữ liệu đã lưu trên máy của bạn';
 }
-function query() {
-  const params = new URLSearchParams({period});
-  if (origin) params.set('origin',origin);
-  if (period === 'custom') { params.set('from',from); params.set('to',to); }
-  return params;
+function workRow(title,state,href,action,tone='context'){
+ const row=el('tr','dash-alert'),name=el('td'),label=el('td'),linkCell=el('td');name.append(iconEl('document'),el('span','',title));label.append(el('span','risk-pill signal-'+tone,state));const link=el('a','',action);link.href=scoped(href);linkCell.append(link);row.append(name,label,linkCell);return row;
 }
-function chooseOrigin(key) { origin=key; load(); }
-function toggleDates(open) {
-  $('date-form').hidden = !open;
-  $('custom-period').setAttribute('aria-expanded',String(open));
+function renderWork(r){
+ const list=$('dashboard-alert-list');list.replaceChildren();
+ for(const item of r.alert_table.items.slice(0,3))list.append(workRow(item.preview||'Bài #'+item.post_id,PRIORITY_LABELS[item.editorial_priority]||'Chưa xếp ưu tiên','/posts/detail?level=ALERT&review=unreviewed&selected='+item.assessment_id,'Xem chi tiết','alert'));
+ if(r.metrics.unassessed)list.append(workRow(fmt(r.metrics.unassessed)+' bài chưa có kết quả AI','Chưa phân tích','/analysis/ai#batch','Phân tích','pending'));
+ if(r.metrics.error_runs)list.append(workRow(fmt(r.metrics.error_runs)+' lượt thu thập có lỗi','Cần kiểm tra','/history','Xem lỗi','context'));
+ if(!list.children.length){const row=el('tr'),cell=el('td','empty','Không còn công việc chờ xử lý trong phạm vi này.');cell.colSpan=3;row.append(cell);list.append(row);}
+ $('dashboard-alert-caption').textContent=fmt(r.metrics.editorial_pending)+' cảnh báo chưa có kết luận cuối cùng. Các bài đã duyệt được giữ trong lịch sử.';
 }
-function renderMetrics(r) {
-  const m = r.metrics;
-  const cards = [
-    ['document','Bài viết',m.posts,fmt(m.unassessed)+' chưa phân tích','blue'],
-    ['comment','Bình luận',m.comments,fmt(m.images)+' ảnh đã lưu','blue'],
-    ['alert','AI · Mức cao',m.ai_scam,fmt(m.ai_uncertain)+' trung bình · '+fmt(m.ai_legit)+' thấp','red'],
-    ['shield','Đã phân tích',m.analyzed,fmt(m.ai_analyzed)+' có kết quả AI · mỗi bài tính một lần','blue']
-  ];
-  $('metrics').replaceChildren(...cards.map(([icon,title,value,note,tone],i)=>{
-    const card=el('article','dash-metric'), header=el('header');
-    header.append(el('h2','',title),iconEl(icon,'metric-icon '+tone));
-    card.append(header,el('strong','metric-value',fmt(value)));
-    const foot=el('div','metric-foot'); foot.append(el('span','',note));
-    if (i===2) {
-      const link=el('a','dash-link','Xem cả ba mức →');
-      link.href='#dashboard-alerts'; foot.append(link);
-    }
-    card.append(foot); return card;
-  }));
+function progressRow(label,count,total,tone,icon){const row=el('div','data-progress-row'),heading=el('div'),name=el('span');name.append(iconEl(icon),document.createTextNode(label));heading.append(name,el('strong','',total===null?fmt(count):fmt(count)+' / '+fmt(total)));row.append(heading);if(total!==null){const bar=el('progress','progress-'+tone);bar.max=Math.max(total,1);bar.value=count;bar.setAttribute('aria-label',label);row.append(bar);}return row;}
+function renderProgress(r){const m=r.metrics,done=Math.max(0,m.editorial_alert-m.editorial_pending);$('data-progress').replaceChildren(progressRow('Đã thu thập',m.posts,null,'primary','layers'),progressRow('Đã phân tích',m.ai_analyzed,m.posts,'primary','document'),progressRow('Đã duyệt cảnh báo',done,m.editorial_alert,'success','shield'),progressRow('Cảnh báo',m.editorial_pending,null,'primary','clock'));}
+function renderChart(r){
+ const box=$('processing-chart');box.replaceChildren();const points=r.timeline.slice(-12),peak=Math.max(1,...points.map(item=>item.posts));
+ if(!points.length||!r.metrics.posts){box.append(el('p','empty','Chưa có dữ liệu trong khoảng thời gian này.'));return;}
+ const plot=el('div','processing-plot'),axis=el('div','chart-axis'),bars=el('div','chart-bars');for(const value of [peak,Math.round(peak*.75),Math.round(peak*.5),Math.round(peak*.25),0])axis.append(el('span','',fmt(value)));
+ points.forEach(item=>{const group=el('div','chart-group'),columns=el('div','chart-columns');group.title=item.from+' · Thu thập: '+item.posts+' · Đã phân tích: '+item.analyzed;group.setAttribute('role','img');group.setAttribute('aria-label',group.title);for(const [key,className] of [['posts','collected'],['analyzed','analyzed']]){const bar=el('i','chart-bar '+className);bar.style.height=(item[key]/peak*100)+'%';columns.append(bar);}group.append(columns,el('small','',item.from.slice(8,10)+'/'+item.from.slice(5,7)));bars.append(group);});plot.append(axis,bars);box.append(plot);
 }
-function quality(m) {
-  const metrics=[
-    ['scan','Ảnh đã xử lý OCR',fmt(m.ocr)+' / '+fmt(m.images),'Đã đọc được chữ hoặc đã xử lý và không tìm thấy chữ'],
-    ['document','Bài chưa phân tích',fmt(m.unassessed),'Chưa có kết quả AI còn phù hợp với phiên bản dữ liệu hiện tại'],
-    ['comment','Bài thiếu bình luận hoặc lỗi',fmt(m.incomplete),'Chỉ tính các trạng thái thu được một phần, lỗi hoặc không truy cập được'],
-    ['alert','Lượt thu thập có lỗi',fmt(m.error_runs)+' / '+fmt(m.runs),'Theo ngày bắt đầu lượt chạy và nguồn đang chọn']
-  ];
-  $('quality').replaceChildren();
-  for (const [icon,name,value,hint] of metrics) {
-    const term=el('dt'); term.title=hint; term.append(iconEl(icon),name);
-    $('quality').append(term,el('dd','',value));
-  }
-}
-function render(r) {
-  const options=[new Option('Mọi nguồn','')];
-  for (const item of r.origins) options.push(new Option((kinds[item.kind] || item.kind)+' · '+item.name,item.key));
-  if (r.origin && !r.origins.some(item=>item.key===r.origin)) options.push(new Option('Nguồn đã chọn · '+r.origin,r.origin));
-  $('origin').replaceChildren(...options); $('origin').value=r.origin;
-  renderMetrics(r); trend(r); risk(r.metrics); quality(r.metrics); aiSummary(r.metrics); alerts(r);
-  ranking(r.ranking,expanded,chooseOrigin);
-  $('dash-state').textContent=(r.from ? localDay(r.from)+' – '+localDay(r.to) : 'Mọi thời điểm')+' · '+sourceName(r);
-  $('report-updated').textContent='Cập nhật lúc '+new Date(r.updated).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'});
-}
-async function load() {
-  const sequence=++request, params=query();
-  report=null; expanded=false; $('report').hidden=true; $('export-report').disabled=true;
-  $('dash-error').hidden=true; $('dash-state').textContent='Đang tải thống kê…';
-  for (const button of document.querySelectorAll('[data-period]')) button.setAttribute('aria-pressed',String(button.dataset.period===period));
-  try {
-    const r=await api('/api/dashboard?'+params);
-    if (sequence!==request) return;
-    render(r); report=r; $('report').hidden=false; $('export-report').disabled=false;
-    history.replaceState(null,'','/dashboard?'+params);
-    if ($('date-form').hidden) { $('from-date').value=r.from; $('to-date').value=r.to; }
-  } catch(error) {
-    if (sequence!==request) return;
-    $('dash-state').textContent=''; $('dash-error').textContent='Chưa tải được thống kê. '+error.message;
-    $('dash-error').hidden=false;
-  }
-}
-function csvField(value) {
-  let text=String(value ?? '');
-  if (/^\s*[=+@-]|^[\t\r\n]/.test(text)) text="'"+text;
-  return '"'+text.replaceAll('"','""')+'"';
-}
-function exportReport() {
-  if (!report) return;
-  const r=report, m=r.metrics, rows=[['Nhóm','Chỉ tiêu','Giá trị','Gắn cờ'],
-    ['Bộ lọc','Từ ngày',r.from || 'Mọi thời điểm'],['Bộ lọc','Đến ngày',r.to || 'Mọi thời điểm'],
-    ['Bộ lọc','Nguồn',sourceName(r)],['Bộ lọc','Mã nguồn',r.origin],['Báo cáo','Thời điểm lấy số liệu',r.updated],
-    ['Thống kê','Bài gắn cờ',m.flagged],['Thống kê','Bài đã phân tích',m.analyzed]];
-  for (const [key,name] of Object.entries(metricNames)) rows.push(['Thống kê',name,m[key]]);
-  for (const b of r.timeline) rows.push(['Thời gian', b.from===b.to ? b.from : b.from+' – '+b.to,b.posts]);
-  for (const item of r.ranking) rows.push([kinds[item.kind] || item.kind,item.name,item.posts,item.flagged]);
-  const csv=rows.map(([a,b,c,d])=>[a,b,c,d].map(csvField).join(',')).join('\r\n');
-  const url=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'}));
-  const a=el('a'); a.href=url; a.download='dashboard-'+(r.from || 'tat-ca')+(r.to ? '_'+r.to : '')+'.csv';
-  document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),30000);
-}
-for (const button of document.querySelectorAll('[data-period]')) button.addEventListener('click',()=>{
-  if (button.dataset.period==='custom') {
-    toggleDates($('date-form').hidden); if (!$('date-form').hidden) $('from-date').focus(); return;
-  }
-  period=button.dataset.period; toggleDates(false); load();
-});
-$('date-form').addEventListener('submit',event=>{
-  event.preventDefault();
-  if ($('from-date').value>$('to-date').value) { toast('Ngày kết thúc phải từ ngày bắt đầu trở đi.'); return; }
-  from=$('from-date').value; to=$('to-date').value; period='custom'; toggleDates(false); load();
-});
-$('origin').addEventListener('change',()=>chooseOrigin($('origin').value));
-$('refresh').addEventListener('click',load); $('export-report').addEventListener('click',exportReport);
-$('more-sources').addEventListener('click',()=>{ if (report) { expanded=!expanded; ranking(report.ranking,expanded,chooseOrigin); } });
-load();
+function renderQuality(r){const m=r.metrics,root=$('data-quality');root.replaceChildren();for(const [icon,title,count,tone,href] of [['comment','Bình luận chưa đầy đủ',m.incomplete,'context','/posts'],['image','Ảnh chưa trích xuất chữ',r.operations.ocr_pending,'pending','/posts'],['refresh','Cần phân tích lại',m.ai_stale,'pending','/posts?analysis=analysed&stale=true']]){const row=el('a','quality-row');row.href=href;const name=el('span');name.append(iconEl(icon),document.createTextNode(title));row.append(name,el('span','risk-pill signal-'+tone,fmt(count)));root.append(row);}}
+function renderActivity(r){const root=$('recent-activity');root.replaceChildren();for(const item of r.recent_activity){const row=el('a','activity-entry '+item.kind);row.href=item.url;row.append(el('i'),el('span','',item.label),el('time','',date(item.at)));root.append(row);}if(!root.children.length)root.append(el('p','empty','Chưa có hoạt động được ghi nhận.'));}
+async function load(){const ticket=++sequence;report=null;$('export-report').disabled=true;$('dash-error').hidden=true;for(const button of document.querySelectorAll('[data-period]'))button.setAttribute('aria-pressed',String(button.dataset.period===period));try{const r=await api('/api/dashboard?'+params());if(ticket!==sequence)return;render(r);report=r;$('report').hidden=false;$('export-report').disabled=false;history.replaceState(null,'',location.pathname+'?'+params());if($('date-form').hidden){$('from-date').value=r.from;$('to-date').value=r.to;}}catch(error){if(ticket!==sequence)return;$('dash-error').textContent=error.message;$('dash-error').hidden=false;}}
+function csv(value){let s=String(value??'');if(/^\s*[=+@-]|^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';}
+function exportReport(){if(!report)return;const m=report.metrics,rows=[['Chỉ tiêu','Giá trị'],['Phạm vi',report.origins.find(item=>item.key===report.origin)?.name||'Tất cả nguồn'],['Từ ngày',report.from||''],['Đến ngày',report.to||''],['Cảnh báo',m.editorial_pending],['Tổng số bài viết',m.posts],['Chưa phân tích',m.unassessed],['Lượt có lỗi',m.error_runs],[],['Ngày thu thập','Đến ngày','Số bài thu thập','Đã phân tích hiện hành']];for(const item of report.timeline)rows.push([item.from,item.to,item.posts,item.analyzed]);const url=URL.createObjectURL(new Blob(['\ufeff',rows.map(row=>row.map(csv).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'})),link=el('a');link.href=url;link.download='contentlens-report.csv';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
+for(const button of document.querySelectorAll('[data-period]'))button.addEventListener('click',()=>{if(button.dataset.period==='custom'){$('date-form').hidden=!$('date-form').hidden;button.setAttribute('aria-expanded',String(!$('date-form').hidden));return;}period=button.dataset.period;$('date-form').hidden=true;load();});$('date-form').addEventListener('submit',event=>{event.preventDefault();if($('from-date').value>$('to-date').value){toast('Ngày kết thúc phải từ ngày bắt đầu trở đi.');return;}period='custom';from=$('from-date').value;to=$('to-date').value;$('date-form').hidden=true;load();});$('origin').addEventListener('change',()=>{origin=$('origin').value;load();});$('refresh').addEventListener('click',load);$('export-report').addEventListener('click',exportReport);$('dashboard-filters').inert=false;addEventListener('pageshow',event=>{if(event.persisted)load();});load();

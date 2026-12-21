@@ -5,7 +5,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from fb_scraper.analysis.ai import batch, client, config, service
+from fb_scraper.analysis.ai import batch, client, config, service, stages
 from fb_scraper.web.api import ai as ai_api
 from fb_scraper.web.collection.jobs import JobManager
 from tests.test_web_jobs import FAKE_WORKER
@@ -13,6 +13,8 @@ from tests.test_web_jobs import FAKE_WORKER
 
 class CollectionJobTests(unittest.TestCase):
     def setUp(self):
+        # Unit tests use fake connections; never read the user's real stage assignments.
+        self.enterContext(patch.object(stages, 'assignments', return_value={}))
         self.manager = JobManager()
         self.addCleanup(self.manager.close)
         self.settings = self.enterContext(patch.object(config, "load", return_value={**config.DEFAULTS, "api_key": "fake-key-only"}))
@@ -37,7 +39,7 @@ class CollectionJobTests(unittest.TestCase):
         for action in ("config", "analyze", "batch/start", "batch/resume", "batch/retry-failed"):
             value, status = ai_api.handle_post(ai_api.PREFIX + action, {}, self.manager)
             self.assertEqual((status, value["code"]), (409, "crawl_ai_busy"))
-        with patch("fb_scraper.web.api.ai.inputs.prepare", return_value={"segments": []}):
+        with patch("fb_scraper.web.api.ai.inputs.prepare", return_value={"segments": [],'post_id':None,'truncated':False}):
             self.assertEqual(ai_api.handle_post(ai_api.PREFIX + "preview", {"text": "Preview"}, self.manager)[1], 200)
         self.manager.stop()
         self.assertEqual(self.wait()["status"], "cancelled")

@@ -3,13 +3,13 @@
     <article class="panel card">
       <header class="card-head"><div><h2>Từ khóa tìm kiếm</h2><p class="card-sub">Chọn những từ khóa dùng để tìm bài trên Facebook.</p></div><span id="kw-count" class="count-badge"></span></header>
       <form id="keyword-form" class="keyword-add">
-        <label class="field-stack">Từ khóa mới<input name="keyword" required maxlength="120" placeholder="Ví dụ: tuyển cộng tác viên online" aria-label="Từ khóa mới"></label>
-        <label class="field-stack">Nhóm<select name="category" aria-label="Nhóm"><option value="JOB">Tuyển dụng</option><option value="INVESTMENT">Đầu tư</option><option value="OTHER">Khác</option></select></label>
+        <label class="field-stack">Từ khóa mới<input name="keyword" required maxlength="120" placeholder="Ví dụ: thông tin y tế công cộng" aria-label="Từ khóa mới"></label>
+        <label class="field-stack">Nhóm<select name="category" aria-label="Nhóm"><option value="OTHER">Chủ đề công khai</option></select></label>
         <button class="secondary-button" type="submit">Thêm từ khóa</button>
       </form>
       <div class="keyword-filters" role="search" aria-label="Lọc danh sách từ khóa">
         <label class="search-box"><span data-icon="search"></span><input id="keyword-search" type="search" placeholder="Tìm từ khóa…" aria-label="Tìm từ khóa"></label>
-        <select id="keyword-category" aria-label="Lọc nhóm từ khóa"><option value="">Mọi nhóm</option><option value="JOB">Tuyển dụng</option><option value="INVESTMENT">Đầu tư</option><option value="OTHER">Khác</option></select>
+        <select id="keyword-category" aria-label="Lọc nhóm từ khóa"><option value="">Mọi nhóm</option><option value="OTHER">Chủ đề công khai</option></select>
         <select id="keyword-state" aria-label="Lọc trạng thái từ khóa"><option value="">Mọi trạng thái</option><option value="on">Đang bật</option><option value="off">Đang tắt</option></select>
       </div>
       <p id="keyword-results" class="keyword-results" role="status"></p>
@@ -19,7 +19,7 @@
     <article class="panel card keyword-collection">
       <header class="card-head"><div><h2>Thu thập theo từ khóa</h2><p class="card-sub">Lượt chạy sẽ dùng các từ khóa đang bật trong nhóm bạn chọn.</p></div></header>
       <form id="collect-form" class="collect-form">
-        <label class="field-stack">Nhóm muốn thu thập<select name="category" aria-label="Nhóm từ khóa"><option value="">Mọi nhóm</option><option value="JOB">Tuyển dụng</option><option value="INVESTMENT">Đầu tư</option><option value="OTHER">Khác</option></select></label>
+        <label class="field-stack">Nhóm muốn thu thập<select name="category" aria-label="Nhóm từ khóa"><option value="">Mọi nhóm</option><option value="OTHER">Chủ đề công khai</option></select></label>
         <div class="number-fields"><label class="field-stack">Bài / từ khóa<input name="max_posts" type="number" min="1" max="500" value="20" required></label><div class="comment-limit-field"><label class="field-stack">Bình luận gốc / bài<input name="max_comments" type="number" min="0" max="5000" value="10" required></label><label class="option-inline check"><input name="all_comments" type="checkbox">Tất cả bình luận</label><small class="muted">Gồm phản hồi Facebook cho phép tải.</small></div></div>
         <label class="option-inline"><input name="ocr" type="checkbox">Đọc chữ trong ảnh (OCR)</label>
         <details class="advanced-options"><summary>Tùy chọn nâng cao</summary><div class="advanced-fields">

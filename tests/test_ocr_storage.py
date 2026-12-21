@@ -35,7 +35,7 @@ class OCRStorageTests(PersistenceFixture, unittest.TestCase):
         stats = process_media(self.db, self.engine)
         self.assertEqual((stats["ok"], stats["post_ids"]), (1, [self.post_id]))
         self.assertGreater(self.db.execute("SELECT data_version FROM posts").fetchone()[0], initial)
-        self.assertEqual(self.db.execute("SELECT count(*) FROM risk_assessments").fetchone()[0], 0)
+        self.assertRetiredStorageAbsent(self.db)
         self.assertTrue(self.db.execute("SELECT 1 FROM entities WHERE entity_type='phone' AND value_norm='0912345678'").fetchone())
         self.assertTrue(storage.export_jsonl(self.db))
         self.assertIn("0912345678", storage.JSONL_PATH.read_text(encoding="utf-8"))

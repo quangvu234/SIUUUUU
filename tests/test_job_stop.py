@@ -1,6 +1,5 @@
 """Dừng worker thật có hạn chót, giải phóng AI và không chờ EOF từ tiến trình con."""
 import asyncio
-import json
 from pathlib import Path
 import subprocess
 import sys

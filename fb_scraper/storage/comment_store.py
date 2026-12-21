@@ -89,6 +89,14 @@ def write_comments(db, post_id, post_key, comments):
                                            comment.get("author") or previous.get("author"))}
         # fetchall() đọc hết kết quả RETURNING để câu lệnh kết thúc trước lệnh kế tiếp.
         identity = db.execute(UPSERT_COMMENT, tuple(values[column] for column in COMMENT_COLUMNS)).fetchall()[0][0]
+        from fb_scraper.analysis.fingerprints import digest, normalized, simhash
+        if values['content'] and values['content'].strip():
+            normalized_text = normalized(values['content'])
+            hashes = [('content-sha256-v1',digest(values['content']))]
+            if normalized_text:
+                hashes.extend([('normalized-sha256-v1',digest(normalized_text)),('simhash64-v1',simhash(normalized_text))])
+            for algorithm, value in hashes:
+                db.execute('INSERT OR IGNORE INTO comment_fingerprints VALUES(?,?,?,?)', (identity,algorithm,value,now()))
         existing[key] = {**previous, **values, "id": identity,
                          "parent_comment_id": previous.get("parent_comment_id")}
         if comment.get("media"):

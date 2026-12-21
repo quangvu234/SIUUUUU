@@ -123,7 +123,8 @@ class GatewayTests(PersistenceFixture, unittest.TestCase):
             prepared = inputs.prepare({"post_id": self.identity}, config.load())
             old_settings = {key: config.load()[key] for key in config.DEFAULTS}
             prompt = service.fingerprint({"prompt": SYSTEM_PROMPT, "format": response_format()})
-            self.assertEqual(old["cache_key"], service.fingerprint({"input": prepared, "config": old_settings, "prompt": prompt}))
+            self.assertEqual(old["cache_key"], service.fingerprint({"input": prepared, "config": old_settings, "prompt": prompt,
+                                                                   'evidence_validator':'media-registry-v1'}))
             config.save({"model": "auto:scam-deep"})
             def gateway(settings, segments):
                 return {**fake_response(settings, segments), "model": "actual-model",
@@ -139,8 +140,7 @@ class GatewayTests(PersistenceFixture, unittest.TestCase):
             self.assertTrue(service.analyze({"post_id": self.identity})["cached"])
             self.assertEqual(provider.call_count, 2)
         self.assertEqual(self.db.execute("SELECT count(*) FROM groq_assessments").fetchone()[0], 2)
-        self.assertEqual(self.db.execute("SELECT count(*) FROM labels").fetchone()[0], 0)
-        self.assertEqual(self.db.execute("SELECT count(*) FROM risk_assessments").fetchone()[0], 0)
+        self.assertRetiredStorageAbsent(self.db)
         self.assertNotIn(KEY, json.dumps(service.history(self.identity)))
 
     def test_gateway_503_has_pauseable_code_without_exposing_body(self):

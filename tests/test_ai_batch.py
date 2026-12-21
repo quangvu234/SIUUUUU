@@ -1,5 +1,4 @@
 """Toàn bộ bài, khôi phục hàng đợi và hạn mức; không gọi mạng hoặc dùng key thật."""
-import json
 import threading
 import unittest
 from unittest.mock import patch
@@ -87,7 +86,7 @@ class AIBatchTests(PersistenceFixture, unittest.TestCase):
         self.keep_one()
         for error in (client.AIError("Hạn mức ngày", "rate_limit", 3600),
                       client.AIError("Hạn mức", "rate_limit"),
-                      client.AIError("Sai key", "authentication"), client.AIError("Timeout", "timeout"),
+                      client.AIError("Sai key", "authentication"), client.AIError("Model không được cấp quyền", "model_access"), client.AIError("Timeout", "timeout"),
                       client.AIError("Gateway hết tuyến khả dụng", "upstream_unavailable")):
             with self.subTest(code=error.code):
                 self.provider.side_effect = error

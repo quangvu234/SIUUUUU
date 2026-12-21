@@ -77,8 +77,8 @@ def write_media(db, items, *, post_id=None, comment_id=None):
     candidates = media_rows(db, **{field: owner})
     for index, item in enumerate(items):
         kind = item.get("media_type", "image")
-        if kind not in {"image", "video", "gif"}:
-            raise ValueError("media_type phải là image, video hoặc gif.")
+        if kind not in {"image", "video", "gif", "audio"}:
+            raise ValueError("media_type phải là image, video, gif hoặc audio.")
         position = item.get("position", index)
         if not isinstance(position, int) or position < 0:
             raise ValueError("position phải là số nguyên không âm.")
@@ -94,6 +94,7 @@ def write_media(db, items, *, post_id=None, comment_id=None):
                     if not previous.get(name):
                         previous[name] = duplicate.get(name)
                 previous["metadata"] = {**duplicate["metadata"], **previous["metadata"]}
+                db.execute('UPDATE media_ai_analyses SET media_id=? WHERE media_id=?', (previous['id'], duplicate['id']))
                 db.execute("DELETE FROM media WHERE id=?", (duplicate["id"],))
                 candidates.remove(duplicate)
         metadata = {**previous.get("metadata", {}), **item.get("metadata", {})}
@@ -109,17 +110,29 @@ def write_media(db, items, *, post_id=None, comment_id=None):
             metadata.pop("ocr_last_error", None)
         values = {"post_id": post_id, "comment_id": comment_id, "media_type": kind,
                   "media_url": url or previous.get("media_url"), "file_path": path or previous.get("file_path"),
-                  "file_hash": item.get("file_hash") or previous.get("file_hash") or file_hash(path),
+                  "file_hash": file_hash(path) or item.get("file_hash") or previous.get("file_hash"),
                   "ocr_text": item.get("ocr_text") if not ocr_error and item.get("ocr_text") is not None else previous.get("ocr_text"),
                   "position": position, "metadata": json_text(metadata)}
         if previous:
             db.execute(f"UPDATE media SET {','.join(key+'=?' for key in values)} WHERE id=?",
                        (*values.values(), previous["id"]))
             previous.update(values, metadata=metadata)
+            identity = previous['id']
         else:
             cursor = db.execute(f"INSERT INTO media({','.join(values)}) VALUES({','.join('?' for _ in values)})",
                                 tuple(values.values()))
             candidates.append({**values, "id": cursor.lastrowid, "metadata": metadata})
+            identity = cursor.lastrowid
+        if values['file_hash']:
+            from fb_scraper.analysis.fingerprints import put, index_image
+            seen = db.execute("SELECT 1 FROM content_fingerprints WHERE media_id=? AND algorithm='file-sha256-v1' AND value=?",
+                              (identity, values['file_hash'])).fetchone()
+            if not seen:
+                put(db, 'file-sha256-v1', values['file_hash'], media_id=identity)
+                if path and kind in {'image', 'gif'}:
+                    from fb_scraper.storage.provenance import preserve_image
+                    preserve_image(db, identity, absolute_path(path), values['file_hash'])
+                    index_image(db, identity, absolute_path(path), values['file_hash'])
 
 
 def post_media_input(record):

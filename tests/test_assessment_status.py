@@ -4,7 +4,6 @@ from unittest.mock import patch
 
 from fb_scraper.analysis.ai import client, config, service
 from fb_scraper.storage import database as storage
-from fb_scraper.web.api import analysis as analysis_api
 from fb_scraper.web import data
 from tests.persistence_fixtures import PersistenceFixture
 from tests.test_ai import KEY, TEXT, fake_response
@@ -37,7 +36,7 @@ class AssessmentStatusTests(PersistenceFixture, unittest.TestCase):
         self.assertEqual(set(self.methods()), {"ai"})
         self.assertEqual(len(data.list_posts()["items"][0]["analysis_methods"]), 1)
         self.assertEqual(len(data.get_post("status")["analysis_methods"]), 1)
-        self.assertEqual(self.db.execute("SELECT count(*) FROM labels").fetchone()[0], 0)
+        self.assertRetiredStorageAbsent(self.db)
 
     def test_content_change_marks_both_old_and_rerunning_each_refreshes_its_own_marker(self):
         service.analyze({"post_id": self.identity})
@@ -49,7 +48,7 @@ class AssessmentStatusTests(PersistenceFixture, unittest.TestCase):
 
     def test_reading_markers_does_not_write_analysis_or_change_manual_label(self):
         service.analyze({"post_id": self.identity})
-        tables = ("risk_assessments", "groq_assessments", "labels", "post_versions")
+        tables = ("groq_assessments", "ai_reviews", "post_versions")
         counts = lambda: [self.db.execute("SELECT count(*) FROM " + table).fetchone()[0] for table in tables]
         before = counts()
         for _ in range(3):

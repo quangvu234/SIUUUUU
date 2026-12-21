@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Thu thập và kiểm chứng thông tin công khai với bằng chứng và nguồn đối chiếu.">
+  <title>{{title}} · {{module_title}} · ContentLens</title>
+  <script>try{const t=localStorage.getItem('fbc-theme');document.documentElement.dataset.theme=t||'light'}catch{}</script>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <script type="module" src="/analysis.js"></script>
+  
+  <link rel="stylesheet" href="/material.css"><link rel="stylesheet" href="/components.css"><link rel="stylesheet" href="/workspaces.css">
+  <link rel="stylesheet" href="/ai.css">
+  <link rel="stylesheet" href="/media.css">
+</head>
+<body data-analysis-page="{{page_key}}" data-module="{{module_key}}">
+  <aside id="app-sidebar" class="sidebar"></aside>
+  <main class="module-workspace">
+    <nav class="module-breadcrumb" aria-label="Đường dẫn trang">{{breadcrumb}}</nav>
+    <header class="page-header"><div><h1 id="page-title">{{title}}</h1><p class="page-sub" id="analysis-meta">{{description}}</p></div><div class="page-actions">{{actions}}</div></header>
+    <div id="connection-error" class="alert" role="alert" hidden>Không kết nối được máy chủ. Hãy tải lại trang khi máy chủ sẵn sàng.</div>
+    {{navigation}}
+    {{content}}
+  </main>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body></html>

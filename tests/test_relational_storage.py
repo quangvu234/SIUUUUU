@@ -6,7 +6,6 @@ import unittest
 
 from fb_scraper.storage import database as storage
 from fb_scraper.storage.records import post_record
-from fb_scraper.storage.media_store import write_media
 from tests.persistence_fixtures import PersistenceFixture
 from fb_scraper.storage.schema import SCHEMA_VERSION
 
@@ -18,7 +17,9 @@ class RelationalStorageTests(PersistenceFixture, unittest.TestCase):
         self.addCleanup(self.db.close)
 
     def test_schema_tables_wal_and_foreign_keys_enabled(self):
-        tables = {row[0] for row in self.db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
+        # FTS5 có shadow tables nội bộ, không phải các bảng ứng dụng quản lý.
+        tables = {row[1] for row in self.db.execute('PRAGMA table_list')
+                  if row[2] in {'table', 'virtual'} and not row[1].startswith('sqlite_')}
         self.assertEqual(tables, set(storage.TABLES))
         self.assertEqual(self.db.execute("PRAGMA foreign_keys").fetchone()[0], 1)
         self.assertEqual(self.db.execute("PRAGMA journal_mode").fetchone()[0], "wal")

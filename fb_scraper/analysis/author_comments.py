@@ -41,7 +41,8 @@ def verified_comments(author_url, comments, *, author_name=""):
         text = normalize(comment.get("content", comment.get("text", "")))
         if text or ocr:
             result.append({"id": comment.get("id", comment.get("comment_id")), "text": text,
-                           "ocr_texts": ocr, "identity_basis": "facebook_account_url"})
+                           "ocr_texts": ocr, 'ocr_media': [item for item in comment.get('media', []) if item.get('ocr_text')],
+                           "identity_basis": "facebook_account_url"})
     return [item for item in result if item["id"] is not None]
 
 
@@ -50,9 +51,10 @@ def from_database(db, post_id):
     if not row or account_identity(*row) is None:
         return []
     media = {}
-    for identity, text in db.execute("SELECT m.comment_id,m.ocr_text FROM media m JOIN comments c ON c.id=m.comment_id "
+    import json
+    for identity, text, media_id, digest, raw in db.execute("SELECT m.comment_id,m.ocr_text,m.id,m.file_hash,m.metadata FROM media m JOIN comments c ON c.id=m.comment_id "
                                      "WHERE c.post_id=? AND m.ocr_text IS NOT NULL ORDER BY m.id", (post_id,)):
-        media.setdefault(identity, []).append({"ocr_text": text})
+        media.setdefault(identity, []).append({'id': media_id, 'file_hash': digest, "ocr_text": text, 'metadata': json.loads(raw)})
     comments = [{"id": identity, "content": content, "author_url": url, "author": name, "media": media.get(identity, [])}
                 for identity, content, url, name in db.execute(
                     "SELECT id,content,author_url,author FROM comments WHERE post_id=? ORDER BY id", (post_id,))]

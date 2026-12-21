@@ -4,17 +4,16 @@ import binascii
 from contextlib import contextmanager
 import csv
 import io
-import json
 from pathlib import Path
 import re
-from fb_scraper.analysis import actors, importer, monitor, store
+from fb_scraper.analysis import importer, monitor, store
 from fb_scraper.storage import database as storage
 from fb_scraper.storage.files import csv_value
 from fb_scraper.web import data
 from fb_scraper.web.api import research as research_api, ai as ai_api
 from fb_scraper.web.dashboard.service import dashboard
 MAX_UPLOAD = 20 * 1024 * 1024
-RETIRED = {'review', 'labels', 'rules', 'settings', 'check', 'run', 'expand', 'suggestions'}
+RETIRED = {'review', 'labels', 'rules', 'settings', 'check', 'run', 'expand', 'suggestions', 'actors', 'entities', 'kb'}
 
 def retired(path):
     return path.removeprefix('/api/analysis/').split('/')[0] in RETIRED
@@ -37,6 +36,12 @@ def handle_get(path, params):
         return ({'error': 'Chức năng cũ đã được gỡ; hệ thống chỉ phân tích bằng AI.'}, 404)
     if path.startswith(ai_api.PREFIX):
         return ai_api.handle_get(path, params)
+    if path == '/api/analysis/contents':
+        from fb_scraper.web.work_queues import contents
+        return contents(params),200
+    if path == '/api/analysis/review-queue':
+        from fb_scraper.web.work_queues import listing
+        return listing(params),200
     if path == '/api/analysis/overview':
         return (dashboard({'period': ['all']}), 200)
     if path == '/api/analysis/posts':
@@ -49,7 +54,17 @@ def handle_get(path, params):
         return (item, 200) if item else ({'error': 'Không tìm thấy bài viết.'}, 404)
     with data.database() as db:
         if db is None:
+            if path == '/api/analysis/runs':
+                return {'runs': []}, 200
             return ({'error': 'Chưa có database. Hãy bắt đầu thu thập hoặc nhập dữ liệu.'}, 404)
+        from fb_scraper.web.api import foundation
+        found = foundation.get(db, path, params)
+        if found is not None:
+            return found, 200
+        if path == '/api/analysis/similar':
+            from fb_scraper.analysis.similarity import compare
+            return compare(db, limit=int(params.get('limit', ['200'])[0]),
+                           threshold=float(params.get('threshold', ['0.8'])[0])), 200
         research = research_api.get(db, path, params)
         if research is not None:
             return (research, 200)
@@ -59,16 +74,13 @@ def handle_get(path, params):
             return ({'sources': monitor.list_sources(db)}, 200)
         if path == '/api/analysis/imports':
             return ({'batches': _rows(db, 'SELECT * FROM import_batches ORDER BY id DESC LIMIT 20')}, 200)
-        if path == '/api/analysis/actors':
-            return (actors.stats(db, min_posts=max(1, int(params.get('min_posts', ['1'])[0]))), 200)
-        if path == '/api/analysis/actors/export':
-            return (actors.export_csv(db, params.get('kind', ['authors'])[0], min_posts=max(1, int(params.get('min_posts', ['1'])[0]))), 'text/csv')
         if path == '/api/analysis/export':
             output = io.StringIO()
             writer = csv.writer(output)
-            writer.writerow(['post_id', 'post_key', 'author', 'ai_label', 'model', 'created_at', 'stale', 'reason'])
+            writer.writerow(['post_id', 'post_key', 'author', 'ai_label', 'model', 'created_at', 'stale', 'reason', 'alert_decision', 'priority', 'analysis_version'])
             query = """SELECT p.id,p.post_key,p.author,json_extract(a.result,'$.suggested_label'),a.model,a.created_at,
-                a.data_version!=p.data_version,json_extract(a.result,'$.reason') FROM posts p
+                a.data_version!=p.data_version,json_extract(a.result,'$.reason'),json_extract(a.result,'$.alert.decision'),
+                json_extract(a.result,'$.alert.priority'),json_extract(a.result,'$.analysis_version') FROM posts p
                 JOIN groq_assessments a ON a.id=(SELECT max(x.id) FROM groq_assessments x WHERE x.post_id=p.id)
                 WHERE json_valid(a.result) ORDER BY p.id"""
             writer.writerows(([csv_value(value) for value in row] for row in db.execute(query)))
@@ -102,12 +114,12 @@ def handle_post(path, payload, manager):
             raise ValueError('Không có từ khóa hoặc nguồn theo dõi đang bật.')
         from fb_scraper.web.collection.analysis import validate_start
         mode = payload.get('analysis_mode', 'none')
-        model = validate_start(mode, payload.get('ai_model'))
+        model = validate_start(mode, payload.get('ai_model'),payload.get('ai_profile_id')) if payload.get('ai_profile_id') is not None else validate_start(mode, payload.get('ai_model'))
         all_comments = payload.get('all_comments', False)
         if type(all_comments) is not bool:
             raise ValueError('Tùy chọn tất cả bình luận phải là true hoặc false.')
         options = {'max_posts': max(1, min(int(payload.get('max_posts', 20)), 500)), 'max_comments': max(0, min(int(payload.get('max_comments', 10)), 5000)), 'all_comments': all_comments, 'ocr': bool(payload.get('ocr', False)), 'recent_first': bool(payload.get('recent_first', True))}
-        return ({'job_id': manager.start({'plan': plan, 'options': options, 'analysis_mode': mode, 'ai_model': model}), 'sources': len(plan)}, 202)
+        return ({'job_id': manager.start({'plan': plan, 'options': options, 'analysis_mode': mode, 'ai_model': model,'ai_profile_id':payload.get('ai_profile_id')}), 'sources': len(plan)}, 202)
     with writable() as db:
         if path == '/api/analysis/keywords':
             action = payload.get('action')

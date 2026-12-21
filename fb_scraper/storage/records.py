@@ -12,7 +12,7 @@ def version_rows(db, post_id):
     return [as_dict(cursor, row) for row in cursor]
 
 
-def post_record(db, key, *, comments=True, media=True, versions=True):
+def post_record(db, key, *, comments=True, media=True, versions=True, media_history=False):
     """Đọc một bài kèm bản ghi liên quan.
 
     Đặt comments/media/versions=False khi chỉ cần trường của bài (ví dụ trước khi cập nhật),
@@ -37,6 +37,16 @@ def post_record(db, key, *, comments=True, media=True, versions=True):
         for comment in record["comments"]:
             comment["media"] = media_by_comment.get(comment["id"], [])
         record["media"] = media_rows(db, post_id=record["id"])
+        for item in record['media'] if media_history else ():
+            if item['media_type'] in {'audio', 'video'}:
+                cursor = db.execute('SELECT * FROM media_processing_runs WHERE media_id=? ORDER BY id', (item['id'],))
+                from fb_scraper.media.store import run_record
+                item['processing_runs'] = [run_record(cursor, row) for row in cursor]
+                cursor = db.execute('SELECT s.* FROM media_segments s JOIN media_processing_runs r ON r.id=s.run_id '
+                                    'WHERE r.media_id=? ORDER BY s.id', (item['id'],))
+                item['segments'] = [as_dict(cursor, row) for row in cursor]
+                for segment in item['segments']:
+                    segment['metadata'] = json.loads(segment['metadata'])
     else:
         record["media"] = []
     record["versions"] = version_rows(db, record["id"]) if versions else []
